@@ -15,9 +15,9 @@ import { AccionComponent } from 'src/app/shared/accion.component';
   selector: 'app-tickets-lista',
   imports: [AccionComponent, SelectBusquedaDirective, FormsModule, RouterLink, DatePipe, KeyValuePipe, CanDirective, PaginacionComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Tickets de soporte</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Tickets de soporte</h4>
         <p class="text-muted small mb-0">Reporta un problema o solicita ayuda; te avisamos cuando haya comentarios o se resuelva.</p>
       </div>
       <a *appCan="'tickets-create'" routerLink="/tickets/nuevo" class="btn btn-primary" appAccion="Nuevo ticket" icono="plus"></a>
@@ -25,7 +25,7 @@ import { AccionComponent } from 'src/app/shared/accion.component';
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-5"><input class="form-control form-control-sm" name="search" placeholder="Buscar por título" [(ngModel)]="filtros['search']" /></div>
           <div class="col-6 col-md-2">
             <select class="form-select form-select-sm" name="status" [(ngModel)]="filtros['status']" (ngModelChange)="cargar(1)">

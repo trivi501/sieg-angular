@@ -26,10 +26,10 @@ type Resultado = { archivo: string; ok: boolean; texto: string; aviso?: string |
       <div class="alert alert-danger">{{ error() }}</div>
     } @else if (d(); as d) {
       @let l = d.lote;
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <a routerLink="/combustible" class="small text-muted">← Bitácora de combustible</a>
-          <h4 class="mb-1">Combustible {{ l.periodo }}</h4>
+      <div class="sieg-encabezado">
+        <div class="sieg-encabezado-texto">
+          <a routerLink="/combustible" class="sieg-volver">← Bitácora de combustible</a>
+          <h4 class="sieg-titulo">Combustible {{ l.periodo }}</h4>
           <p class="text-muted small mb-0">
             {{ l.archivo }} · hoja {{ l.hoja }} · cargó {{ l.capturo ?? '—' }} el {{ l.fecha | date: 'dd/MM/yyyy HH:mm' }}
           </p>

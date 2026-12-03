@@ -1,4 +1,11 @@
-<app-card [cardTitle]="id ? 'Editar usuario' : 'Nuevo usuario'">
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <a routerLink="/usuarios" class="sieg-volver">← Usuarios</a>
+  <h4 class="sieg-titulo">{{ id ? 'Editar usuario' : 'Nuevo usuario' }}</h4>
+  <p>Datos de la cuenta, su secretaría o regidor y los roles que tiene.</p>
+</div>
+
+<div class="card">
+<div class="card-body">
   <form [formGroup]="form" (ngSubmit)="guardar()">
     @if (error()) {
       <div class="alert alert-danger py-2">{{ error() }}</div>
@@ -122,4 +129,5 @@
       <a routerLink="/usuarios" class="btn btn-outline-secondary">Cancelar</a>
     </div>
   </form>
-</app-card>
+</div>
+</div>

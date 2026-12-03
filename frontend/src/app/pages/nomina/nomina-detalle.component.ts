@@ -28,10 +28,10 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
       <div class="alert alert-danger">{{ error() }}</div>
     } @else if (d(); as d) {
       @let n = d.nomina;
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <a routerLink="/nomina" class="small text-muted">← Nómina</a>
-          <h4 class="mb-1">
+      <div class="sieg-encabezado">
+        <div class="sieg-encabezado-texto">
+          <a routerLink="/nomina" class="sieg-volver">← Nómina</a>
+          <h4 class="sieg-titulo">
             {{ n.tipo_texto }} {{ n.folio }}
             <span class="badge {{ clase(n.estado) }} align-middle">{{ n.estado_texto }}</span>
           </h4>
@@ -347,7 +347,7 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
                       <td class="text-end font-monospace">{{ money(s.disponible) }}</td>
                       <td>
                         <span class="badge" [class]="s.suficiente ? 'bg-light-success text-success' : 'bg-light-danger text-danger'">
-                          {{ s.suficiente ? 'Alcanza' : 'No alcanza' }}
+                          {{ s.suficiente ? 'Alcanza' : s.existe === false ? 'No existe en el presupuesto' : 'No alcanza' }}
                         </span>
                       </td>
                     </tr>

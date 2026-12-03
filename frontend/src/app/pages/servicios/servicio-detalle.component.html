@@ -2,10 +2,10 @@
   <div class="alert alert-danger">{{ error() }}</div>
 } @else if (d(); as d) {
   @let t = d.tramite;
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a [routerLink]="regreso()" class="small text-muted">← {{ regreso() !== base ? 'Combustible ' + d.combustible?.periodo : nombre.lista }}</a>
-      <h4 class="mb-1">
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <a [routerLink]="regreso()" class="sieg-volver">← {{ regreso() !== base ? 'Combustible ' + d.combustible?.periodo : nombre.lista }}</a>
+      <h4 class="sieg-titulo">
         {{ nombre.uno }} {{ t.folio }}
         <span class="badge {{ clase(t.estado_clave) }} align-middle">{{ t.estado_texto }}</span>
       </h4>

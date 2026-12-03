@@ -1,4 +1,10 @@
-<app-card cardTitle="Permisos">
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <h4 class="sieg-titulo">Permisos</h4>
+  <p>Claves de permiso que se asignan a los roles; cada opción del menú y cada acción revisa la suya.</p>
+</div>
+
+<div class="card">
+<div class="card-body">
   @if (mensaje(); as m) {
     <div class="alert alert-{{ m.tipo }} alert-dismissible py-2">
       {{ m.texto }}
@@ -86,4 +92,5 @@
   @if (pagina(); as p) {
     <app-paginacion [actual]="p.current_page" [ultima]="p.last_page" [total]="p.total" (cambiar)="cargar($event)" />
   }
-</app-card>
+</div>
+</div>

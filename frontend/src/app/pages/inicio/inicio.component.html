@@ -1,6 +1,6 @@
 @if (auth.user(); as user) {
-  <div class="mb-3">
-    <h4 class="mb-1">Hola, {{ user.name }}</h4>
+  <div class="sieg-encabezado sieg-encabezado-texto">
+    <h4 class="sieg-titulo">Hola, {{ user.name }}</h4>
     <p class="text-muted small mb-0">{{ user.unidad ?? 'Sin secretaría asignada' }}{{ user.cargo ? ' · ' + user.cargo : '' }}</p>
   </div>
 }

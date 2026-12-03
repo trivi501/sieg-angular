@@ -1,6 +1,6 @@
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-  <div>
-    <h4 class="mb-1">Mantenimiento vehicular</h4>
+<div class="sieg-encabezado">
+  <div class="sieg-encabezado-texto">
+    <h4 class="sieg-titulo">Mantenimiento vehicular</h4>
     <p class="text-muted small mb-0">
       Se recibe el vehículo en el taller, se hace su requisición a nombre de la secretaría de resguardo y al terminar se entrega (vuelve a "En servicio").
     </p>
@@ -30,7 +30,7 @@
 
 <div class="card">
   <div class="card-body">
-    <form class="row g-2 mb-3" (ngSubmit)="cargar(1)">
+    <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
       <div class="col-md-5">
         <input class="form-control form-control-sm" name="buscar" placeholder="Folio, económico, placas, marca, secretaría o falla" [(ngModel)]="buscar" />
       </div>

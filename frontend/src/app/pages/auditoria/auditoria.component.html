@@ -1,5 +1,5 @@
-<div class="mb-3">
-  <h4 class="mb-1">Bitácora de auditoría</h4>
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <h4 class="sieg-titulo">Bitácora de auditoría</h4>
   <p class="text-muted small mb-0">
     Altas, modificaciones, bajas, reactivaciones y eliminaciones de todo el sistema, y los accesos (inicio y cierre de sesión e intentos fallidos). Las
     contraseñas se registran como [oculto].
@@ -9,7 +9,7 @@
 <div class="card">
   <div class="card-body">
     @if (datos(); as d) {
-      <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+      <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
         <div class="col-md-3">
           <label class="form-label small mb-1" for="tipo">Módulo</label>
           <select id="tipo" name="tipo" class="form-select form-select-sm" [(ngModel)]="filtros['tipo']" (ngModelChange)="cargar(1)">

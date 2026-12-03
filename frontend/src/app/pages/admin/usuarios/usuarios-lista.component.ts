@@ -3,7 +3,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import { CardComponent } from 'src/app/theme/shared/components/card/card.component';
 import { CanDirective } from 'src/app/core/auth/can.directive';
 import { AuthService } from 'src/app/core/auth/auth.service';
 import { Paginado, erroresDe } from 'src/app/core/api';
@@ -14,7 +13,7 @@ import { DialogoService } from '../../../shared/dialogo.service';
 
 @Component({
   selector: 'app-usuarios-lista',
-  imports: [AccionComponent, CardComponent, CanDirective, FormsModule, RouterLink, PaginacionComponent],
+  imports: [AccionComponent, CanDirective, FormsModule, RouterLink, PaginacionComponent],
   templateUrl: './usuarios-lista.component.html'
 })
 export class UsuariosListaComponent {

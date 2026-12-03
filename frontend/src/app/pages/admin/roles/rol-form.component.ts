@@ -3,14 +3,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { CardComponent } from 'src/app/theme/shared/components/card/card.component';
 import { erroresDe } from 'src/app/core/api';
 import { AdminService, Permiso } from '../admin.service';
 
 /** Alta y edición de rol con sus permisos agrupados por categoría (SIEG: settings/roles/create y edit). */
 @Component({
   selector: 'app-rol-form',
-  imports: [CardComponent, FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink],
   templateUrl: './rol-form.component.html'
 })
 export class RolFormComponent {

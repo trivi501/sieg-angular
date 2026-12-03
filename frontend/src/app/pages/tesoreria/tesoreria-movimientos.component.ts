@@ -21,10 +21,10 @@ import { DialogoService } from '../../shared/dialogo.service';
   selector: 'app-tesoreria-movimientos',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, AccionComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <a routerLink="/tesoreria" class="small text-muted">← Mesa de control de pagos</a>
-        <h4 class="mb-1">Movimientos bancarios y conciliación</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <a routerLink="/tesoreria" class="sieg-volver">← Mesa de control de pagos</a>
+        <h4 class="sieg-titulo">Movimientos bancarios y conciliación</h4>
         <p class="text-muted small mb-0">
           Registra los cargos y abonos del estado de cuenta. Un pago se concilia con el cargo que trae su número (TRF o cheque) si el monto
           cuadra; si no cuadra, se avisa y no se cierra.
@@ -180,7 +180,7 @@ import { DialogoService } from '../../shared/dialogo.service';
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-3">
             <select name="f-cuenta" class="form-select form-select-sm" [(ngModel)]="filtros.cuenta_id" (ngModelChange)="cargar(1)">
               <option [ngValue]="null">Todas las cuentas</option>

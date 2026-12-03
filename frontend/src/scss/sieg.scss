@@ -1,0 +1,211 @@
+// Diseño común de las pantallas de SIEG. Cada pantalla sigue el mismo orden:
+//   ruta de migas (theme/shared/components/breadcrumb) → .sieg-encabezado → tarjetas (.card) con filtros y tablas.
+//
+// Encabezado de página:
+//   <div class="sieg-encabezado">
+//     <div class="sieg-encabezado-texto">
+//       <a routerLink="/lista" class="sieg-volver">← Lista</a>   (solo en detalles y formularios)
+//       <h4 class="sieg-titulo">Título <span class="badge …">Estado</span></h4>
+//       <p>Descripción breve.</p>
+//     </div>
+//     …botones de acción (btn btn-primary, appAccion)…
+//   </div>
+// Sin botones, una sola capa: <div class="sieg-encabezado sieg-encabezado-texto">…</div>.
+// Filtros de una lista: <form class="row g-2 mb-3 sieg-filtros"> al principio de la tarjeta.
+
+$sieg-guinda: #7a3446;
+$sieg-borde: #e7e9ee;
+$sieg-fondo-suave: #f7f8fa;
+
+// Ruta de migas
+.sieg-migas {
+  margin-bottom: 6px;
+
+  .breadcrumb {
+    font-size: 12.5px;
+    background: transparent;
+    padding: 0;
+  }
+
+  .breadcrumb-item {
+    color: $gray-600;
+
+    a {
+      color: $gray-600;
+      text-decoration: none;
+
+      &:hover {
+        color: $sieg-guinda;
+      }
+    }
+
+    &.active {
+      color: $gray-800;
+      font-weight: 500;
+    }
+
+    + .breadcrumb-item::before {
+      content: '›';
+      color: $gray-500;
+    }
+  }
+}
+
+// Encabezado de página
+.sieg-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid $sieg-borde;
+
+  > .btn,
+  > a.btn,
+  > div:not(.sieg-encabezado-texto) {
+    flex-shrink: 0;
+  }
+}
+
+.sieg-encabezado-texto {
+  min-width: 0;
+  flex: 1 1 420px;
+
+  > p,
+  > .text-muted {
+    color: $gray-600;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 0;
+    max-width: 110ch;
+  }
+}
+
+// En la variante de una sola capa (sin botones) el bloque ocupa todo el ancho.
+.sieg-encabezado.sieg-encabezado-texto {
+  display: block;
+}
+
+.sieg-titulo {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: $gray-900;
+  margin: 0 0 4px;
+  line-height: 1.35;
+
+  .badge {
+    font-size: 11.5px;
+    vertical-align: middle;
+  }
+}
+
+.sieg-volver {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  color: $gray-600;
+  text-decoration: none;
+
+  &:hover {
+    color: $sieg-guinda;
+  }
+}
+
+// Tarjetas
+.page-wrapper .card {
+  border: 1px solid $sieg-borde;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  margin-bottom: 20px;
+
+  > .card-header {
+    background: $sieg-fondo-suave;
+    border-bottom: 1px solid $sieg-borde;
+    border-radius: 10px 10px 0 0;
+    font-weight: 600;
+    color: $gray-800;
+
+    h5,
+    h6 {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+  }
+
+  > .card-footer {
+    background: $sieg-fondo-suave;
+    border-radius: 0 0 10px 10px;
+  }
+}
+
+// Filtros de las listas
+.sieg-filtros {
+  background: $sieg-fondo-suave;
+  border: 1px solid $sieg-borde;
+  border-radius: 8px;
+  padding: 10px 12px 12px;
+  margin-left: 0;
+  margin-right: 0;
+
+  .form-label {
+    font-size: 12px;
+    color: $gray-600;
+    margin-bottom: 2px;
+  }
+}
+
+// Tablas
+.page-wrapper .table {
+  font-size: 13px;
+
+  > thead th {
+    background-color: $sieg-fondo-suave;
+    border-top: 0;
+    border-bottom: 1px solid $sieg-borde;
+    color: $gray-600;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+
+  > tbody td {
+    border-color: $sieg-borde;
+  }
+
+  // Fila de "Sin resultados" / "Cargando…"
+  > tbody td[colspan].text-muted {
+    padding-top: 2rem !important;
+    padding-bottom: 2rem !important;
+    font-style: italic;
+  }
+}
+
+.page-wrapper .card-body > .table-responsive:first-child,
+.page-wrapper .card > .table-responsive {
+  border-radius: 8px;
+}
+
+.page-wrapper .table-hover > tbody > tr:hover > * {
+  background-color: rgba($sieg-guinda, 0.04);
+}
+
+// Estados
+.page-wrapper .badge {
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 0.35em 0.7em;
+}
+
+// Pantallas vacías o sin acceso
+.sieg-vacio {
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+
+  p {
+    color: $gray-600;
+  }
+}

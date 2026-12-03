@@ -20,347 +20,109 @@ export interface NavigationItem {
   permission?: string | string[];
 }
 
-// Menú de SIEG (components/app-sidebar.tsx y nav-admin.tsx). Los módulos de negocio se agregan al migrarlos.
+// Menú de SIEG por flujo de trabajo: cuatro secciones y, dentro, un desplegable por área. Cada opción conserva el
+// permiso de su ruta (app-routing.module.ts); un desplegable o una sección sin opciones visibles se ocultan.
+const item = (id: string, title: string, url: string, permission?: string | string[], extra: Partial<NavigationItem> = {}): NavigationItem => ({
+  id,
+  title,
+  type: 'item',
+  url,
+  ...(permission ? { permission } : {}),
+  ...extra
+});
+
+const area = (id: string, title: string, icon: string, children: NavigationItem[]): NavigationItem => ({
+  id,
+  title,
+  type: 'collapse',
+  icon,
+  children
+});
+
+const group = (id: string, title: string, children: NavigationItem[]): NavigationItem => ({
+  id,
+  title,
+  type: 'group',
+  icon: 'icon-navigation',
+  children
+});
+
+const PERMISOS_ORDENES_COMPRA = ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat'];
+
 export const NavigationItems: NavigationItem[] = [
-  {
-    id: 'principal',
-    title: 'Principal',
-    type: 'group',
-    icon: 'icon-navigation',
-    children: [
-      {
-        id: 'inicio',
-        title: 'Inicio',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/inicio',
-        icon: 'dashboard',
-        breadcrumbs: false
-      },
-      {
-        id: 'presupuesto',
-        title: 'Presupuesto',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/presupuesto',
-        icon: 'calculator',
-        permission: 'presupuesto-index'
-      },
-      {
-        id: 'gasto',
-        title: 'Ejercicio y control del gasto',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/requisiciones/gasto',
-        icon: 'fund',
-        permission: 'gasto-index'
-      },
-      {
-        id: 'requisiciones-menu',
-        title: 'Trámite',
-        type: 'collapse',
-        icon: 'file-text',
-        children: [
-          {
-            id: 'requisiciones',
-            title: 'Requisiciones',
-            type: 'item',
-            url: '/requisiciones',
-            exactMatch: true, // /requisiciones/gasto tiene su propia entrada.
-            permission: 'requisiciones-index'
-          },
-          {
-            id: 'clc',
-            title: 'Seguimiento CLC',
-            type: 'item',
-            url: '/clc',
-            permission: 'clc-index'
-          },
-          {
-            id: 'servicios',
-            title: 'Trámites de servicios',
-            type: 'item',
-            url: '/servicios',
-            permission: 'servicios-index'
-          },
-          {
-            id: 'fondos',
-            title: 'Fondos revolventes',
-            type: 'item',
-            url: '/fondos',
-            permission: 'fondos-index'
-          },
-          {
-            id: 'viaticos',
-            title: 'Viáticos',
-            type: 'item',
-            url: '/viaticos',
-            permission: 'viaticos-index'
-          },
-          {
-            id: 'fondos-limite',
-            title: 'Quitar límite',
-            type: 'item',
-            url: '/fondos-limite',
-            permission: 'fondos-sin-limite'
-          },
-          {
-            id: 'contratos',
-            title: 'Arrendamientos y contratos',
-            type: 'item',
-            url: '/contratos',
-            permission: 'contratos-index'
-          },
-          {
-            id: 'calendario-captura',
-            title: 'Calendario de captura',
-            type: 'item',
-            url: '/catalogos/calendario-captura',
-            permission: 'catalogos-calendario-captura-index'
-          },
-          {
-            id: 'modificaciones',
-            title: 'Modificaciones presupuestales',
-            type: 'item',
-            url: '/modificaciones',
-            permission: 'modificaciones-index'
-          },
-          {
-            id: 'calendario-modificaciones',
-            title: 'Calendario de modificaciones presupuestales',
-            type: 'item',
-            url: '/catalogos/calendario-modificaciones',
-            permission: 'catalogos-calendario-modificaciones-index'
-          }
-        ]
-      },
-      {
-        id: 'recursos-materiales-menu',
-        title: 'Recursos Materiales',
-        type: 'collapse',
-        icon: 'inbox',
-        children: [
-          {
-            id: 'recursos-materiales',
-            title: 'Listado',
-            type: 'item',
-            url: '/recursos-materiales',
-            permission: 'recursos-materiales-index'
-          },
-          {
-            id: 'almacen',
-            title: 'Almacén',
-            type: 'item',
-            url: '/almacen',
-            exactMatch: true, // el inventario tiene su propia entrada.
-            permission: 'almacen-index'
-          },
-          {
-            id: 'ordenes-compra',
-            title: 'Órdenes de compra',
-            type: 'item',
-            url: '/ordenes-compra',
-            permission: ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat']
-          },
-          {
-            id: 'inventario',
-            title: 'Inventario',
-            type: 'item',
-            url: '/almacen/inventario',
-            permission: 'almacen-index'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'egresos',
-    title: 'Egresos',
-    type: 'group',
-    icon: 'icon-navigation',
-    children: [
-      {
-        id: 'proveedores',
-        title: 'Proveedores',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/catalogos/proveedores',
-        icon: 'idcard',
-        permission: 'proveedores-index'
-      },
-      {
-        id: 'nomina',
-        title: 'Nómina (Recursos Humanos)',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/nomina',
-        icon: 'team',
-        permission: 'nomina-index'
-      },
-      {
-        id: 'contabilidad-isr',
-        title: 'ISR retenido (Contabilidad)',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/contabilidad/isr',
-        icon: 'audit',
-        permission: 'contabilidad-isr'
-      },
-      {
-        id: 'padron',
-        title: 'Padrón de proveedores (OIC)',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/padron',
-        icon: 'safety-certificate',
-        permission: 'padron-index'
-      },
-      {
-        id: 'facturas',
-        title: 'Facturas',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/facturas',
-        icon: 'file-done',
-        permission: 'facturas-index'
-      },
-      {
-        id: 'tesoreria-menu',
-        title: 'Tesorería',
-        type: 'collapse',
-        icon: 'dollar',
-        children: [
-          { id: 'tesoreria-mesa', title: 'Mesa de control de pagos', type: 'item', url: '/tesoreria', permission: 'tesoreria-index' },
-          { id: 'tesoreria-pagos', title: 'Pagos', type: 'item', url: '/tesoreria/pagos', permission: 'tesoreria-index' },
-          { id: 'tesoreria-movimientos', title: 'Movimientos y conciliación', type: 'item', url: '/tesoreria/movimientos', permission: 'tesoreria-index' },
-          { id: 'tesoreria-reportes', title: 'Reportes', type: 'item', url: '/tesoreria/reportes', permission: 'tesoreria-index' },
-          {
-            id: 'tesoreria-cuentas',
-            title: 'Cuentas bancarias',
-            type: 'item',
-            url: '/catalogos/tesoreria-cuentas',
-            permission: 'catalogos-tesoreria-cuentas-index'
-          }
-        ]
-      },
-      {
-        id: 'vehiculos-menu',
-        title: 'Vehículos',
-        type: 'collapse',
-        icon: 'car',
-        children: [
-          {
-            id: 'padron-vehicular',
-            title: 'Padrón vehicular',
-            type: 'item',
-            url: '/catalogos/vehiculos',
-            permission: 'catalogos-vehiculos-index'
-          },
-          {
-            id: 'mantenimientos',
-            title: 'Mantenimiento',
-            type: 'item',
-            url: '/vehiculos/mantenimientos',
-            permission: 'vehiculos-mantenimiento'
-          },
-          {
-            id: 'mantenimiento-reporte',
-            title: 'Costo de mantenimiento',
-            type: 'item',
-            url: '/vehiculos/mantenimientos/reporte',
-            permission: ['vehiculos-mantenimiento', 'catalogos-vehiculos-index']
-          },
-          {
-            id: 'combustible-bitacoras',
-            title: 'Bitácoras de combustible',
-            type: 'item',
-            url: '/combustible/bitacoras',
-            permission: 'combustible-index'
-          },
-          // Ya no se sube el Excel del proveedor: los datos de los vales se capturan a mano en cada bitácora.
-          {
-            id: 'combustible-reporte',
-            title: 'Consumo de combustible',
-            type: 'item',
-            url: '/combustible/reporte',
-            permission: 'combustible-index'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'catalogos',
-    title: 'Catálogos',
-    type: 'group',
-    icon: 'icon-navigation',
-    children: [
-      {
-        id: 'catalogos-generales',
-        title: 'Catálogos generales',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/catalogos',
-        exactMatch: true, // Proveedores tiene su propia entrada.
-        icon: 'database',
-        // Proveedores usa el prefijo "proveedores" en lugar de "catalogos-proveedores".
-        permission: ['catalogos-*-index', 'proveedores-index']
-      }
-    ]
-  },
-  {
-    id: 'administracion',
-    title: 'Administración',
-    type: 'group',
-    icon: 'icon-navigation',
-    children: [
-      {
-        id: 'usuarios',
-        title: 'Usuarios',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/usuarios',
-        icon: 'team',
-        permission: 'users-index'
-      },
-      {
-        id: 'roles',
-        title: 'Roles',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/roles',
-        icon: 'safety',
-        permission: 'roles-index'
-      },
-      {
-        id: 'tickets',
-        title: 'Tickets de soporte',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/tickets',
-        icon: 'customer-service',
-        permission: 'tickets-index'
-      },
-      {
-        id: 'auditoria',
-        title: 'Bitácora de auditoría',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/auditoria',
-        icon: 'audit',
-        permission: 'auditoria-index'
-      },
-      {
-        id: 'permisos',
-        title: 'Permisos',
-        type: 'item',
-        classes: 'nav-item',
-        url: '/permisos',
-        icon: 'key',
-        permission: 'permisos-index'
-      }
-    ]
-  }
+  group('operacion', 'Operación', [
+    item('inicio', 'Inicio', '/inicio', undefined, { classes: 'nav-item', icon: 'dashboard', breadcrumbs: false }),
+    area('tramite', 'Trámite', 'file-text', [
+      // /requisiciones/gasto tiene su propia entrada.
+      item('requisiciones', 'Requisiciones', '/requisiciones', 'requisiciones-index', { exactMatch: true }),
+      item('recursos-materiales', 'Recursos Materiales', '/recursos-materiales', 'recursos-materiales-index'),
+      item('ordenes-compra', 'Órdenes de compra', '/ordenes-compra', PERMISOS_ORDENES_COMPRA),
+      item('facturas', 'Facturas', '/facturas', 'facturas-index'),
+      item('contratos', 'Arrendamientos y contratos', '/contratos', 'contratos-index'),
+      item('nomina', 'Nómina', '/nomina', 'nomina-index'),
+      item('nomina-secretarias', 'CLC de nómina por secretaría', '/nomina-secretarias', 'nomina-clc-secretaria')
+    ]),
+    area('fondos-servicios', 'Fondos y servicios', 'wallet', [
+      item('servicios', 'Servicios', '/servicios', 'servicios-index'),
+      item('fondos', 'Fondos revolventes', '/fondos', 'fondos-index'),
+      item('viaticos', 'Viáticos', '/viaticos', 'viaticos-index'),
+      item('combustible-bitacoras', 'Bitácoras de combustible', '/combustible/bitacoras', 'combustible-index'),
+      // Carga de XML y validación de lotes de la unidad de combustibles (antes sin entrada en el menú).
+      item('combustible-carga', 'Carga de combustible', '/combustible', ['combustible-cargar', 'combustible-validar'], { exactMatch: true }),
+      item('fondos-limite', 'Quitar límite', '/fondos-limite', 'fondos-sin-limite')
+    ]),
+    area('seguimiento', 'Seguimiento CLC', 'file-search', [
+      item('clc', 'Seguimiento CLC', '/clc', 'clc-index'),
+      item('gasto', 'Ejercicio y control del gasto', '/requisiciones/gasto', 'gasto-index')
+    ])
+  ]),
+  group('finanzas', 'Finanzas', [
+    area('presupuesto-menu', 'Presupuesto', 'calculator', [
+      item('presupuesto', 'Presupuesto', '/presupuesto', 'presupuesto-index'),
+      item('modificaciones', 'Modificaciones presupuestales', '/modificaciones', 'modificaciones-index'),
+      item('calendario-captura', 'Calendario de captura', '/catalogos/calendario-captura', 'catalogos-calendario-captura-index'),
+      item('calendario-modificaciones', 'Calendario de modificaciones', '/catalogos/calendario-modificaciones', 'catalogos-calendario-modificaciones-index')
+    ]),
+    area('tesoreria-menu', 'Tesorería', 'bank', [
+      item('tesoreria-mesa', 'Mesa de control de pagos', '/tesoreria', 'tesoreria-index', { exactMatch: true }),
+      item('tesoreria-pagos', 'Pagos', '/tesoreria/pagos', 'tesoreria-index'),
+      item('tesoreria-movimientos', 'Movimientos y conciliación', '/tesoreria/movimientos', 'tesoreria-index'),
+      item('tesoreria-reportes', 'Reportes', '/tesoreria/reportes', 'tesoreria-index'),
+      item('tesoreria-cuentas', 'Cuentas bancarias', '/catalogos/tesoreria-cuentas', 'catalogos-tesoreria-cuentas-index'),
+      item('contabilidad-isr', 'ISR retenido (Contabilidad)', '/contabilidad/isr', 'contabilidad-isr')
+    ])
+  ]),
+  group('recursos', 'Recursos', [
+    area('almacen-menu', 'Almacén', 'shop', [
+      // El inventario tiene su propia entrada.
+      item('almacen', 'Almacén', '/almacen', 'almacen-index', { exactMatch: true }),
+      item('inventario', 'Inventario', '/almacen/inventario', 'almacen-index')
+    ]),
+    area('vehiculos-menu', 'Vehículos', 'car', [
+      item('padron-vehicular', 'Padrón vehicular', '/catalogos/vehiculos', 'catalogos-vehiculos-index'),
+      item('mantenimientos', 'Mantenimiento', '/vehiculos/mantenimientos', 'vehiculos-mantenimiento', { exactMatch: true }),
+      item('mantenimiento-reporte', 'Costo de mantenimiento', '/vehiculos/mantenimientos/reporte', ['vehiculos-mantenimiento', 'catalogos-vehiculos-index']),
+      // Ya no se sube el Excel del proveedor: los datos de los vales se capturan a mano en cada bitácora.
+      item('combustible-reporte', 'Consumo de combustible', '/combustible/reporte', 'combustible-index')
+    ]),
+    area('padron-menu', 'Padrón', 'safety-certificate', [
+      item('padron', 'Padrón de proveedores (OIC)', '/padron', 'padron-index'),
+      item('proveedores', 'Proveedores', '/catalogos/proveedores', 'proveedores-index')
+    ])
+  ]),
+  group('configuracion', 'Configuración', [
+    area('catalogos-menu', 'Catálogos', 'database', [
+      // Proveedores usa el prefijo "proveedores" en lugar de "catalogos-proveedores".
+      item('catalogos-generales', 'Catálogos generales', '/catalogos', ['catalogos-*-index', 'proveedores-index'], { exactMatch: true })
+    ]),
+    area('administracion-menu', 'Administración', 'setting', [
+      item('usuarios', 'Usuarios', '/usuarios', 'users-index'),
+      item('roles', 'Roles', '/roles', 'roles-index'),
+      item('permisos', 'Permisos', '/permisos', 'permisos-index'),
+      item('tickets', 'Tickets de soporte', '/tickets', 'tickets-index'),
+      item('auditoria', 'Bitácora de auditoría', '/auditoria', 'auditoria-index')
+    ])
+  ])
 ];
 
 /** Copia del menú solo con lo que el usuario puede ver. */
@@ -369,4 +131,28 @@ export function filtrarNavegacion(items: NavigationItem[], can: (permiso: string
     .filter((item) => !item.permission || can(item.permission))
     .map((item) => (item.children ? { ...item, children: filtrarNavegacion(item.children, can) } : item))
     .filter((item) => item.type === 'item' || (item.children?.length ?? 0) > 0);
+}
+
+/**
+ * Ruta del menú (sección › área › opción) de la opción que corresponde a la URL: la exacta o, si no hay, la de URL más
+ * larga que la contenga como prefijo (p. ej. /requisiciones/15 → Trámite › Requisiciones).
+ */
+export function rutaMenu(url: string, items: NavigationItem[] = NavigationItems): NavigationItem[] {
+  const limpia = url.split(/[?#]/)[0];
+  let mejor: NavigationItem[] = [];
+  let largo = -1;
+  const recorrer = (lista: NavigationItem[], padres: NavigationItem[]) => {
+    for (const it of lista) {
+      if (it.type === 'item' && it.url) {
+        const coincide = limpia === it.url ? 10000 : limpia.startsWith(it.url + '/') ? it.url.length : -1;
+        if (coincide > largo) {
+          largo = coincide;
+          mejor = [...padres, it];
+        }
+      }
+      if (it.children) recorrer(it.children, [...padres, it]);
+    }
+  };
+  recorrer(items, []);
+  return mejor;
 }

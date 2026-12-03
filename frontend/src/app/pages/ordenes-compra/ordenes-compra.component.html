@@ -1,5 +1,5 @@
-<div class="mb-3">
-  <h4 class="mb-1">Órdenes de compra</h4>
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <h4 class="sieg-titulo">Órdenes de compra</h4>
   <p class="text-muted small mb-0">Órdenes generadas a las requisiciones y en qué van. Para cargar factura, generar CLC o cancelar, abre su requisición.</p>
 </div>
 
@@ -12,7 +12,7 @@
 
 <div class="card">
   <div class="card-body">
-    <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+    <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
       <div class="col-md-4">
         <label class="form-label small mb-1" for="buscar">Buscar</label>
         <input id="buscar" name="buscar" class="form-control form-control-sm" placeholder="O.C., proveedor, RFC, requisición, concepto, CLC…" [(ngModel)]="filtros['buscar']" />

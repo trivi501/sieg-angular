@@ -8,8 +8,8 @@ import { CatalogoResumen, CatalogosService } from './catalogos.service';
   selector: 'app-catalogos-inicio',
   imports: [RouterLink],
   template: `
-    <div class="mb-3">
-      <h4 class="mb-1">Catálogos generales</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <h4 class="sieg-titulo">Catálogos generales</h4>
       <p class="text-muted mb-0">Altas, cambios, bajas e importación desde Excel. Cada cambio queda en el historial del registro.</p>
     </div>
 

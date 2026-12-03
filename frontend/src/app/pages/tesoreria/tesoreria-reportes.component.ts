@@ -16,9 +16,9 @@ import { Cheques, Posicion, TesoreriaService, claseEstadoPago } from './tesoreri
   selector: 'app-tesoreria-reportes',
   imports: [FormsModule, RouterLink, DatePipe, AccionComponent],
   template: `
-    <div class="mb-3">
-      <a routerLink="/tesoreria" class="small text-muted">← Mesa de control de pagos</a>
-      <h4 class="mb-1">Reportes de Tesorería</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/tesoreria" class="sieg-volver">← Mesa de control de pagos</a>
+      <h4 class="sieg-titulo">Reportes de Tesorería</h4>
     </div>
 
     <ul class="nav nav-tabs mb-3">

@@ -14,9 +14,9 @@ import { AccionComponent } from 'src/app/shared/accion.component';
   selector: 'app-almacen-lista',
   imports: [AccionComponent, SelectBusquedaDirective, FormsModule, RouterLink, DatePipe, PaginacionComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Almacén</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Almacén</h4>
         <p class="text-muted small mb-0">Órdenes de compra que Recursos Materiales asignó al almacén: entradas del proveedor y salidas al área, por partes.</p>
       </div>
       <a routerLink="/almacen/inventario" class="btn btn-outline-primary" appAccion="Inventario" icono="database"></a>
@@ -24,7 +24,7 @@ import { AccionComponent } from 'src/app/shared/accion.component';
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-5">
             <input class="form-control form-control-sm" name="buscar" placeholder="Orden, requisición, proveedor o área" [(ngModel)]="buscar" />
           </div>

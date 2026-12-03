@@ -25,9 +25,9 @@ type Resultado = { archivo: string; ok: boolean; texto: string; aviso?: string |
   selector: 'app-combustible',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, AccionComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Cargas del proveedor de combustible</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Cargas del proveedor de combustible</h4>
         <p class="text-muted small mb-0">
           <b>1.</b>
           Sube las facturas (XML) del proveedor.

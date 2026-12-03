@@ -1,10 +1,10 @@
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-  <div>
+<div class="sieg-encabezado">
+  <div class="sieg-encabezado-texto">
     @if (bandeja === 'recursos-materiales') {
-      <h4 class="mb-1">Bandeja de Recursos Materiales</h4>
+      <h4 class="sieg-titulo">Bandeja de Recursos Materiales</h4>
       <p class="text-muted small mb-0">Requisiciones de todas las secretarías desde que se envían a Recursos Materiales: recibir, cotizar y validar suficiencia.</p>
     } @else {
-      <h4 class="mb-1">Requisiciones</h4>
+      <h4 class="sieg-titulo">Requisiciones</h4>
       <p class="text-muted small mb-0">
         {{ datos()?.veTodas ? 'Requisiciones de todas las secretarías y direcciones.' : 'Requisiciones de tu secretaría o dirección.' }}
       </p>
@@ -25,7 +25,7 @@
 
 <div class="card">
   <div class="card-body">
-    <form class="row g-2 mb-3" (ngSubmit)="cargar(1)">
+    <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
       <div class="col-6 col-md-2">
         <input class="form-control form-control-sm" name="folio" placeholder="Folio" [(ngModel)]="filtros['folio_completo']" />
       </div>

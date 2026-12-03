@@ -1,24 +1,14 @@
-// Angular import
-import { Component, input, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
-import { NavigationEnd, Router, RouterModule, Event } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
+import { filter } from 'rxjs';
 
-// Project import
-import { NavigationItem, NavigationItems } from 'src/app/theme/layouts/admin-layout/navigation/navigation';
+import { NavigationItem, rutaMenu } from 'src/app/theme/layouts/admin-layout/navigation/navigation';
 
-// Icons
-import { IconService } from '@ant-design/icons-angular';
-import { GlobalOutline, NodeExpandOutline } from '@ant-design/icons-angular/icons';
-
-interface titleType {
-  url: string | boolean | undefined;
-  title: string;
-  breadcrumbs: unknown;
-  type: string;
-  link?: string | undefined;
-  description?: string | undefined;
-  path?: string | undefined;
-}
-
+/**
+ * Ruta de migas sobre cada pantalla: Inicio › área › opción del menú. El título de la pantalla lo pone la propia
+ * pantalla con <app-encabezado>; aquí solo va la ubicación dentro del menú (también en detalles y formularios).
+ */
 @Component({
   selector: 'app-breadcrumb',
   imports: [RouterModule],
@@ -27,78 +17,27 @@ interface titleType {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BreadcrumbComponent {
-  private route = inject(Router);
-  private iconService = inject(IconService);
-  private cdr = inject(ChangeDetectorRef);
+  private router = inject(Router);
 
-  // public props
-  type = input<string>('theme1');
-  readonly dashboard = input(true);
-  readonly Component = input(false);
+  /** Área (desplegable) y opción del menú de la pantalla actual. */
+  readonly migas = signal<NavigationItem[]>([]);
+  /** La URL es exactamente la de la opción (si no, la opción se muestra como enlace). */
+  readonly exacta = signal(false);
 
-  navigations: NavigationItem[];
-  breadcrumbList: Array<string> = [];
-  navigationList!: titleType[];
-  componentList!: titleType[];
-
-  // Constructor
   constructor() {
-    this.navigations = NavigationItems;
-    this.setBreadcrumb();
-    this.iconService.addIcon(...[GlobalOutline, NodeExpandOutline]);
+    this.actualizar(this.router.url);
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe((e) => this.actualizar((e as NavigationEnd).urlAfterRedirects));
   }
 
-  // Public method
-  setBreadcrumb() {
-    // Process the current route immediately on initial load
-    this.updateBreadcrumb(this.route.url);
-
-    // Subscribe to future navigation events
-    this.route.events.subscribe((router: Event) => {
-      if (router instanceof NavigationEnd) {
-        this.updateBreadcrumb(router.url);
-      }
-    });
-  }
-
-  updateBreadcrumb(activeLink: string) {
-    const activeItem = this.filterNavigation(this.navigations, activeLink);
-
-    // Clear previous values to avoid showing stale data
-    this.navigationList = [];
-
-    // Prioritize componentItem over activeItem when both exist
-    // Component navigation has richer data (description, path, link)
-    if (activeItem) {
-      this.navigationList = [activeItem];
-    }
-    this.cdr.markForCheck();
-  }
-
-  filterNavigation(navItems: NavigationItem[], activeLink: string): titleType | null {
-    for (const navItem of navItems) {
-      if (navItem.type === 'item' && 'url' in navItem && navItem.url === activeLink) {
-        return {
-          url: navItem.url || true,
-          title: navItem.title,
-          link: navItem.link,
-          description: navItem.description,
-          path: navItem.path,
-          breadcrumbs: 'breadcrumbs' in navItem ? navItem.breadcrumbs : true,
-          type: navItem.type
-        };
-      }
-      if ((navItem.type === 'group' || navItem.type === 'collapse') && 'children' in navItem) {
-        const activeItem = this.filterNavigation(navItem.children!, activeLink);
-        if (activeItem) {
-          return activeItem; // Return the child if found
-        }
-      }
-    }
-    return null; // Return null if no active item matches
-  }
-
-  isLink(url: string | boolean | undefined): url is string {
-    return typeof url === 'string';
+  private actualizar(url: string) {
+    const ruta = rutaMenu(url).filter((n) => n.type !== 'group');
+    const opcion = ruta[ruta.length - 1];
+    this.migas.set(opcion && opcion.breadcrumbs !== false ? ruta : []);
+    this.exacta.set(!!opcion && url.split(/[?#]/)[0] === opcion.url);
   }
 }

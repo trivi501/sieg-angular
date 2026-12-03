@@ -9,10 +9,10 @@
 
 @if (d(); as d) {
   @let m = d.modificacion;
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a routerLink="/modificaciones" class="small text-muted">← Modificaciones presupuestales</a>
-      <h4 class="mb-1 mt-1">
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <a routerLink="/modificaciones" class="sieg-volver">← Modificaciones presupuestales</a>
+      <h4 class="sieg-titulo">
         {{ m.folio_completo }} · {{ d.tipos[m.tipo] }}
         <span class="badge text-capitalize align-middle {{ claseEstado(m.estado) }}">{{ m.estado }}</span>
       </h4>

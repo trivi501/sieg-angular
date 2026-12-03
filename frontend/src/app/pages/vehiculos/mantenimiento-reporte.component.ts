@@ -43,9 +43,9 @@ interface ReporteMantenimiento {
   selector: 'app-mantenimiento-reporte',
   imports: [FormsModule, RouterLink, AccionComponent, SelectBusquedaDirective],
   template: `
-    <div class="mb-3">
-      <a routerLink="/vehiculos/mantenimientos" class="small text-muted">← Mantenimiento vehicular</a>
-      <h4 class="mb-1">Costo de mantenimiento vehicular</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/vehiculos/mantenimientos" class="sieg-volver">← Mantenimiento vehicular</a>
+      <h4 class="sieg-titulo">Costo de mantenimiento vehicular</h4>
       <p class="text-muted small mb-0">
         Por la fecha en que se recibió el vehículo en el taller. Pagado y comprometido salen de la orden de compra; estimado, de la
         requisición que todavía no tiene orden. Los cancelados cuentan como servicio pero no suman costo.
@@ -54,7 +54,7 @@ interface ReporteMantenimiento {
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar()">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar()">
           <div class="col-6 col-md-2">
             <label class="form-label small mb-0" for="desde">Desde</label>
             <input id="desde" name="desde" type="date" class="form-control form-control-sm" [(ngModel)]="filtros.desde" />

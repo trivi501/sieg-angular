@@ -24,8 +24,8 @@ interface EstadoLimite {
   selector: 'app-quitar-limite',
   imports: [DatePipe, AccionComponent],
   template: `
-    <div class="mb-3">
-      <h4 class="mb-1">Quitar límite</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <h4 class="sieg-titulo">Quitar límite</h4>
       <p class="text-muted small mb-0">
         Quita a <b>todos los fondos revolventes</b> el límite de {{ money(e()?.limite ?? 2000) }} por factura durante {{ e()?.minutos ?? 5 }} minutos. Al terminar el
         tiempo vuelve solo; las facturas que se subieron mientras tanto se quedan.

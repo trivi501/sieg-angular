@@ -13,15 +13,15 @@ import { AccionComponent } from 'src/app/shared/accion.component';
   selector: 'app-inventario',
   imports: [AccionComponent, FormsModule, RouterLink, PaginacionComponent],
   template: `
-    <div class="mb-3">
-      <a routerLink="/almacen" class="small text-muted">← Almacén</a>
-      <h4 class="mb-1 mt-1">Inventario</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/almacen" class="sieg-volver">← Almacén</a>
+      <h4 class="sieg-titulo">Inventario</h4>
       <p class="text-muted small mb-0">Lo recibido en el almacén por concepto: entregado al área y existencia, valuada al precio de la orden de compra.</p>
     </div>
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-center" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-center sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-5">
             <input class="form-control form-control-sm" name="buscar" placeholder="Concepto, orden, requisición, área o proveedor" [(ngModel)]="buscar" />
           </div>

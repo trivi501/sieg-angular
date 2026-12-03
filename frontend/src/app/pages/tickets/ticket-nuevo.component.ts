@@ -13,9 +13,9 @@ import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directiv
   selector: 'app-ticket-nuevo',
   imports: [SelectBusquedaDirective, FormsModule, RouterLink, KeyValuePipe],
   template: `
-    <div class="mb-3">
-      <a routerLink="/tickets" class="small text-muted">← Tickets de soporte</a>
-      <h4 class="mb-1 mt-1">Nuevo ticket</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/tickets" class="sieg-volver">← Tickets de soporte</a>
+      <h4 class="sieg-titulo">Nuevo ticket</h4>
       <p class="text-muted small mb-0">Describe el problema; si puedes, agrega la pantalla donde ocurre y una captura.</p>
     </div>
 

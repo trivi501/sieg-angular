@@ -14,9 +14,9 @@ import { CuentaTesoreria, EstadoPago, Pago, TesoreriaService, claseEstadoPago } 
   selector: 'app-tesoreria-pagos',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, AccionComponent],
   template: `
-    <div class="mb-3">
-      <a routerLink="/tesoreria" class="small text-muted">← Mesa de control de pagos</a>
-      <h4 class="mb-1">Pagos</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/tesoreria" class="sieg-volver">← Mesa de control de pagos</a>
+      <h4 class="sieg-titulo">Pagos</h4>
       <p class="text-muted small mb-0">
         Cada pago agrupa las CLC de un proveedor. "En tránsito": ya salió y el banco todavía no lo refleja (falta conciliarlo).
       </p>
@@ -24,7 +24,7 @@ import { CuentaTesoreria, EstadoPago, Pago, TesoreriaService, claseEstadoPago } 
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-3">
             <input
               name="buscar"

@@ -40,8 +40,8 @@ interface ReporteIsr {
   selector: 'app-isr',
   imports: [FormsModule, DatePipe, AccionComponent],
   template: `
-    <div class="mb-3">
-      <h4 class="mb-1">ISR retenido</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <h4 class="sieg-titulo">ISR retenido</h4>
       <p class="text-muted small mb-0">
         Facturas con ISR retenido de las CLC pagadas en el mes (las retenciones se enteran en el mes en que se pagan) o, a elegir, de las
         CLC emitidas en el mes. No cuenta las CLC canceladas.

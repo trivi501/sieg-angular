@@ -12,15 +12,15 @@ import { Agrupacion, CombustibleService, ReporteCombustible, litros } from './co
   selector: 'app-combustible-reporte',
   imports: [FormsModule, RouterLink, AccionComponent],
   template: `
-    <div class="mb-3">
-      <a routerLink="/combustible" class="small text-muted">← Bitácora de combustible</a>
-      <h4 class="mb-1">Reporte de consumo de combustible</h4>
+    <div class="sieg-encabezado sieg-encabezado-texto">
+      <a routerLink="/combustible" class="sieg-volver">← Bitácora de combustible</a>
+      <h4 class="sieg-titulo">Reporte de consumo de combustible</h4>
       <p class="text-muted small mb-0">Tickets de las bitácoras no canceladas, por la fecha del ticket.</p>
     </div>
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar()">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar()">
           <div class="col-6 col-md-2">
             <label class="form-label small mb-0" for="desde">Desde</label>
             <input id="desde" name="desde" type="date" class="form-control form-control-sm" [(ngModel)]="filtros.desde" />

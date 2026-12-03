@@ -8,10 +8,10 @@
 }
 
 @if (detalle(); as d) {
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a routerLink="/presupuesto" class="small text-muted">← Presupuesto</a>
-      <h4 class="mb-1 mt-1">Partida {{ d.linea.PARTIDA }} — {{ d.linea.NOMBRE_PARTIDA }}</h4>
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <a routerLink="/presupuesto" class="sieg-volver">← Presupuesto</a>
+      <h4 class="sieg-titulo">Partida {{ d.linea.PARTIDA }} — {{ d.linea.NOMBRE_PARTIDA }}</h4>
       <p class="text-muted small mb-0">
         {{ d.linea.CLAVE }} {{ d.linea.UNIDAD_ADMINISTRATIVA }} · Fuente {{ d.linea.CLAVE3 }} {{ d.linea.FUENTE_DE_FINANCIAMIENTO }} · Proyecto
         {{ d.linea.CLAVE6 }} {{ d.linea.PROYECTO }}

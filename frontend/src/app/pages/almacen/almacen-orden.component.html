@@ -9,10 +9,10 @@
 
 @if (d(); as d) {
   @let o = d.orden;
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a routerLink="/almacen" class="small text-muted">← Almacén</a>
-      <h4 class="mb-1 mt-1">
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <a routerLink="/almacen" class="sieg-volver">← Almacén</a>
+      <h4 class="sieg-titulo">
         Orden de compra {{ o.orden }}
         @if (o.cancelada) {
           <span class="badge bg-light-dark text-dark align-middle">Cancelada</span>

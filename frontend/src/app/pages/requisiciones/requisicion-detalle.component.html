@@ -10,10 +10,10 @@
 @if (d(); as d) {
   @let r = d.requisicion;
 
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a routerLink="/requisiciones" class="small text-muted">← Requisiciones</a>
-      <h4 class="mb-1 mt-1">
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <a routerLink="/requisiciones" class="sieg-volver">← Requisiciones</a>
+      <h4 class="sieg-titulo">
         Requisición {{ r.folio }}
         <span class="badge {{ claseEstado(r.estado_id) }} align-middle ms-1">{{ r.estado }}</span>
         @if (r.suficiencia === true) {

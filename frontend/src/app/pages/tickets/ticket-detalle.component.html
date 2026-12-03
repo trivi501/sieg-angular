@@ -9,9 +9,9 @@
 
 @if (d(); as d) {
   @let t = d.ticket;
-  <div class="mb-3">
-    <a routerLink="/tickets" class="small text-muted">← Tickets de soporte</a>
-    <h4 class="mb-1 mt-1">
+  <div class="sieg-encabezado sieg-encabezado-texto">
+    <a routerLink="/tickets" class="sieg-volver">← Tickets de soporte</a>
+    <h4 class="sieg-titulo">
       #{{ t.id }} {{ t.title }}
       <span class="badge align-middle {{ clasePrioridad(t.priority) }}">{{ prioridades[t.priority] }}</span>
       <span class="badge align-middle {{ claseEstado(t.status) }}">{{ estados[t.status] }}</span>

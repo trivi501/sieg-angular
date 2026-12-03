@@ -2,7 +2,6 @@ import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 
-import { CardComponent } from 'src/app/theme/shared/components/card/card.component';
 import { CanDirective } from 'src/app/core/auth/can.directive';
 import { erroresDe } from 'src/app/core/api';
 import { AdminService, RolFila } from '../admin.service';
@@ -11,18 +10,24 @@ import { DialogoService } from '../../../shared/dialogo.service';
 
 @Component({
   selector: 'app-roles-lista',
-  imports: [AccionComponent, CardComponent, CanDirective, RouterLink],
+  imports: [AccionComponent, CanDirective, RouterLink],
   template: `
-    <app-card cardTitle="Roles">
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Roles</h4>
+        <p>Cada rol agrupa los permisos que reciben sus usuarios.</p>
+      </div>
+      <a *appCan="'roles-create'" routerLink="/roles/nuevo" class="btn btn-primary" appAccion="Nuevo rol" icono="plus"></a>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
       @if (mensaje(); as m) {
         <div class="alert alert-{{ m.tipo }} alert-dismissible py-2">
           {{ m.texto }}
           <button type="button" class="btn-close" (click)="mensaje.set(null)"></button>
         </div>
       }
-      <div class="d-flex justify-content-end mb-3">
-        <a *appCan="'roles-create'" routerLink="/roles/nuevo" class="btn btn-primary" appAccion="Nuevo rol" icono="plus"></a>
-      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead>
@@ -52,7 +57,8 @@ import { DialogoService } from '../../../shared/dialogo.service';
           </tbody>
         </table>
       </div>
-    </app-card>
+      </div>
+    </div>
   `
 })
 export class RolesListaComponent {

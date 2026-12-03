@@ -17,9 +17,9 @@ import { ContratosService, DatosContrato, EstadoContrato, FilaContrato, claseEst
   selector: 'app-contratos-lista',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, CanDirective, AccionComponent, ContratoFormComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Arrendamientos y servicios por contrato</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Arrendamientos y servicios por contrato</h4>
         <p class="text-muted small mb-0">
           El área registra el contrato y Recursos Materiales lo autoriza una vez. Cada mes se carga el XML de la mensualidad y se generan
           solas la requisición, la orden de compra y la CLC, hasta la fecha de término del contrato.
@@ -54,7 +54,7 @@ import { ContratosService, DatosContrato, EstadoContrato, FilaContrato, claseEst
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-5">
             <input
               name="buscar"

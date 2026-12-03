@@ -25,10 +25,10 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
       <div class="alert alert-danger">{{ error() }}</div>
     } @else if (d(); as d) {
       @let c = d.contrato;
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <a routerLink="/contratos" class="small text-muted">← Contratos</a>
-          <h4 class="mb-1">
+      <div class="sieg-encabezado">
+        <div class="sieg-encabezado-texto">
+          <a routerLink="/contratos" class="sieg-volver">← Contratos</a>
+          <h4 class="sieg-titulo">
             Contrato {{ c.folio }}
             <span class="badge {{ clase(c.estado) }} align-middle">{{ c.estado_texto }}</span>
           </h4>

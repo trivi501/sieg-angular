@@ -21,10 +21,10 @@ import { DetallePago, Movimiento, TesoreriaService, claseEstadoPago } from './te
       <div class="alert alert-danger">{{ error() }}</div>
     } @else if (d(); as d) {
       @let p = d.pago;
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <a routerLink="/tesoreria/pagos" class="small text-muted">← Pagos</a>
-          <h4 class="mb-1">
+      <div class="sieg-encabezado">
+        <div class="sieg-encabezado-texto">
+          <a routerLink="/tesoreria/pagos" class="sieg-volver">← Pagos</a>
+          <h4 class="sieg-titulo">
             Pago {{ p.numero }}
             <span class="badge {{ clase(p.estado) }} align-middle">{{ p.estado_texto }}</span>
           </h4>

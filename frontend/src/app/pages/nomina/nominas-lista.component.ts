@@ -18,9 +18,9 @@ import { DatosNomina, EstadoNomina, FilaNomina, NominaService, TipoNomina, clase
   selector: 'app-nominas-lista',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, CanDirective, AccionComponent, NominaFormComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Nómina y pagos de personal</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Nómina y pagos de personal</h4>
         <p class="text-muted small mb-0">
           Recursos Humanos importa la nómina de Nomipac (o captura un finiquito o laudo) y la envía a validar. Al validarla Control
           Presupuestal se genera una CLC por unidad administrativa con su afectación presupuestal.
@@ -65,7 +65,7 @@ import { DatosNomina, EstadoNomina, FilaNomina, NominaService, TipoNomina, clase
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-4">
             <input
               name="buscar"

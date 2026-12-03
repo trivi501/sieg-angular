@@ -1,7 +1,7 @@
 @if (datos(); as d) {
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <h4 class="mb-1">Ejercicio y control del gasto</h4>
+  <div class="sieg-encabezado">
+    <div class="sieg-encabezado-texto">
+      <h4 class="sieg-titulo">Ejercicio y control del gasto</h4>
       <p class="text-muted small mb-0">
         Por línea del presupuesto. Disponible = vigente − comprometido (acumulado). Disponible del mes = saldo corrido + calendario de {{ d.saldos.mes }}
         ± modificado − comprometido en el mes.
@@ -45,7 +45,7 @@
 
   <div class="card">
     <div class="card-body">
-      <form class="row g-2 mb-3 align-items-center" (ngSubmit)="cargar(1)">
+      <form class="row g-2 mb-3 align-items-center sieg-filtros" (ngSubmit)="cargar(1)">
         @if (d.unidades.length > 1) {
           <div class="col-md-4">
             <select class="form-select form-select-sm" name="unidad" [(ngModel)]="unidad" (ngModelChange)="cargar(1)">

@@ -21,9 +21,9 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
   selector: 'app-tesoreria-mesa',
   imports: [FormsModule, RouterLink, DatePipe, AccionComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Mesa de control de pagos</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Mesa de control de pagos</h4>
         <p class="text-muted small mb-0">
           CLC que llegan a Egresos, por proveedor. Se seleccionan las que se van a pagar y se genera un pago por proveedor (un número de
           transferencia interno para todas sus CLC). Después se concilia con el estado de cuenta.
@@ -210,7 +210,7 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
       <!-- Por pagar, por beneficiario -->
       <div class="card">
         <div class="card-body">
-          <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar()">
+          <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar()">
             <div class="col-md-5">
               <input
                 name="buscar"

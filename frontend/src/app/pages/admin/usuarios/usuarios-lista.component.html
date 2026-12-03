@@ -1,4 +1,13 @@
-<app-card cardTitle="Usuarios">
+<div class="sieg-encabezado">
+  <div class="sieg-encabezado-texto">
+    <h4 class="sieg-titulo">Usuarios</h4>
+    <p>Cuentas de acceso, su secretaría o regidor y sus roles.</p>
+  </div>
+  <a *appCan="'users-create'" routerLink="/usuarios/nuevo" class="btn btn-primary" appAccion="Nuevo usuario" icono="plus"></a>
+</div>
+
+<div class="card">
+<div class="card-body">
   @if (mensaje(); as m) {
     <div class="alert alert-{{ m.tipo }} alert-dismissible py-2">
       {{ m.texto }}
@@ -6,12 +15,11 @@
     </div>
   }
 
-  <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+  <div class="sieg-filtros mb-3">
     <form class="d-flex gap-2" (ngSubmit)="cargar(1)">
       <input class="form-control" name="q" placeholder="Buscar por nombre o correo" [(ngModel)]="busqueda" />
       <button class="btn btn-outline-secondary" type="submit" appAccion="Buscar" icono="search"></button>
     </form>
-    <a *appCan="'users-create'" routerLink="/usuarios/nuevo" class="btn btn-primary" appAccion="Nuevo usuario" icono="plus"></a>
   </div>
 
   <div class="table-responsive">
@@ -62,4 +70,5 @@
   @if (pagina(); as p) {
     <app-paginacion [actual]="p.current_page" [ultima]="p.last_page" [total]="p.total" (cambiar)="cargar($event)" />
   }
-</app-card>
+</div>
+</div>

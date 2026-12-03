@@ -19,9 +19,9 @@ import { Alertas, DatosPadron, EstadoPadron, FilaPadron, PadronService, claseEst
   selector: 'app-padron-lista',
   imports: [FormsModule, RouterLink, DatePipe, PaginacionComponent, CanDirective, AccionComponent, PadronDatosComponent],
   template: `
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <div>
-        <h4 class="mb-1">Padrón de proveedores y contratistas</h4>
+    <div class="sieg-encabezado">
+      <div class="sieg-encabezado-texto">
+        <h4 class="sieg-titulo">Padrón de proveedores y contratistas</h4>
         <p class="text-muted small mb-0">
           El Órgano Interno de Control integra el expediente de cada proveedor y emite su cédula, vigente un año. Con la cédula vencida o
           suspendido no se le asignan órdenes de compra. Los de compra única (eventuales) se identifican aparte.
@@ -102,7 +102,7 @@ import { Alertas, DatosPadron, EstadoPadron, FilaPadron, PadronService, claseEst
 
     <div class="card">
       <div class="card-body">
-        <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+        <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
           <div class="col-md-5">
             <input name="buscar" class="form-control form-control-sm" placeholder="Nombre, RFC o giro" [(ngModel)]="filtros['buscar']" />
           </div>

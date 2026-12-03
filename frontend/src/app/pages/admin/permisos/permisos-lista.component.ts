@@ -2,7 +2,6 @@ import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 
-import { CardComponent } from 'src/app/theme/shared/components/card/card.component';
 import { CanDirective } from 'src/app/core/auth/can.directive';
 import { Paginado, erroresDe } from 'src/app/core/api';
 import { AdminService, Permiso } from '../admin.service';
@@ -17,7 +16,7 @@ import { DialogoService } from '../../../shared/dialogo.service';
  */
 @Component({
   selector: 'app-permisos-lista',
-  imports: [SelectBusquedaDirective, AccionComponent, CardComponent, CanDirective, FormsModule, PaginacionComponent],
+  imports: [SelectBusquedaDirective, AccionComponent, CanDirective, FormsModule, PaginacionComponent],
   templateUrl: './permisos-lista.component.html'
 })
 export class PermisosListaComponent {

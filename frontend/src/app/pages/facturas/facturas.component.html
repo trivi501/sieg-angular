@@ -1,5 +1,5 @@
-<div class="mb-3">
-  <h4 class="mb-1">Facturas</h4>
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <h4 class="sieg-titulo">Facturas</h4>
   <p class="text-muted small mb-0">
     Todos los CFDI cargados (órdenes de compra, trámites de servicios, fondos revolventes, bitácoras de combustible y mensualidades de contrato), también los
     cancelados: su tipo de trámite, su validación en el SAT y en qué va (requisición, orden de compra y CLC).
@@ -15,7 +15,7 @@
 
 <div class="card">
   <div class="card-body">
-    <form class="row g-2 mb-3 align-items-end" (ngSubmit)="cargar(1)">
+    <form class="row g-2 mb-3 align-items-end sieg-filtros" (ngSubmit)="cargar(1)">
       <div class="col-md-3">
         <label class="form-label small mb-1" for="buscar">Buscar</label>
         <input id="buscar" name="buscar" class="form-control form-control-sm" placeholder="Emisor, RFC, folio, UUID, trámite, requisición, O.C., CLC…" [(ngModel)]="filtros['buscar']" />

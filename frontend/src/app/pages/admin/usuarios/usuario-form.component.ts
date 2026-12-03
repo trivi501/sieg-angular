@@ -3,7 +3,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { CardComponent } from 'src/app/theme/shared/components/card/card.component';
 import { erroresDe } from 'src/app/core/api';
 import { AdminService, OpcionesUsuario, UsuarioDetalle } from '../admin.service';
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
@@ -11,7 +10,7 @@ import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directiv
 /** Alta y edición de usuario (SIEG: settings/users/create y edit). */
 @Component({
   selector: 'app-usuario-form',
-  imports: [SelectBusquedaDirective, CardComponent, ReactiveFormsModule, RouterLink],
+  imports: [SelectBusquedaDirective, ReactiveFormsModule, RouterLink],
   templateUrl: './usuario-form.component.html'
 })
 export class UsuarioFormComponent {

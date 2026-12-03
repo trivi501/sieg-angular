@@ -1,4 +1,11 @@
-<app-card [cardTitle]="id ? 'Editar rol' : 'Nuevo rol'">
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <a routerLink="/roles" class="sieg-volver">← Roles</a>
+  <h4 class="sieg-titulo">{{ id ? 'Editar rol' : 'Nuevo rol' }}</h4>
+  <p>Nombre del rol y permisos que reciben sus usuarios.</p>
+</div>
+
+<div class="card">
+<div class="card-body">
   <form (ngSubmit)="guardar()">
     @if (error()) {
       <div class="alert alert-danger py-2">{{ error() }}</div>
@@ -67,4 +74,5 @@
       <a routerLink="/roles" class="btn btn-outline-secondary">Cancelar</a>
     </div>
   </form>
-</app-card>
+</div>
+</div>

@@ -1,6 +1,6 @@
-<div class="mb-3">
-  <a [routerLink]="id ? ['/requisiciones', id] : ['/requisiciones']" class="small text-muted">← {{ id ? folio() : 'Requisiciones' }}</a>
-  <h4 class="mb-1 mt-1">
+<div class="sieg-encabezado sieg-encabezado-texto">
+  <a [routerLink]="id ? ['/requisiciones', id] : ['/requisiciones']" class="sieg-volver">← {{ id ? folio() : 'Requisiciones' }}</a>
+  <h4 class="sieg-titulo">
     @if (cotizacion()) {
       Cotización de la requisición {{ folio() }}
     } @else if (id) {
