@@ -57,6 +57,7 @@ class SyncPermissions extends Command
             // Nómina: Recursos Humanos importa la nómina de Nomipac y captura finiquitos y laudos; Control Presupuestal
             // valida y se genera una CLC por unidad administrativa.
             'nomina-index', 'nomina-create', 'nomina-validar',
+            'nomina-clc-secretaria', // CLC de nómina por secretaría desde la lista de raya de CONTPAQi
             'presupuesto-capitulo-1000', // usar partidas del capítulo 1000 (las áreas no pueden)
 
             // Tesorería: mesa de control de pagos (Egresos), pago a proveedores, conciliación y reportes.

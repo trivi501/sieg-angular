@@ -40,8 +40,9 @@ class RolesSistemaSeeder extends Seeder
         ],
         // Reporte mensual del ISR retenido.
         'Contabilidad' => ['contabilidad-isr'],
-        // Importa la nómina de Nomipac y captura finiquitos y laudos (capítulo 1000).
-        'Recursos Humanos' => ['nomina-index', 'nomina-create', 'presupuesto-capitulo-1000'],
+        // Importa la nómina de Nomipac, captura finiquitos y laudos y genera la CLC de nómina por secretaría desde la
+        // lista de raya de CONTPAQi (capítulo 1000).
+        'Recursos Humanos' => ['nomina-index', 'nomina-create', 'nomina-clc-secretaria', 'presupuesto-capitulo-1000'],
         // Valida la nómina, los finiquitos y laudos y los fondos revolventes (factura por factura); al validar se
         // generan las CLC.
         'Control Presupuestal' => ['nomina-index', 'nomina-validar', 'presupuesto-capitulo-1000', 'fondos-index', 'fondos-validar', 'fondos-sin-limite', 'viaticos-index', 'viaticos-validar'],
