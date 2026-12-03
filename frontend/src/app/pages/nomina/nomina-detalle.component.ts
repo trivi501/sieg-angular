@@ -215,7 +215,10 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
             @if (!n.individual) {
               <div class="row g-2 align-items-end mb-3">
                 <div class="col-md-7">
-                  <label class="form-label small mb-0" for="archivo">Excel de la nómina (plantilla: Unidad, Fuente, Proyecto, Partida, Concepto, Importe)</label>
+                  <label class="form-label small mb-0" for="archivo">
+                    Excel: archivo de partidas («Para Nuevo Programa»), lista de raya de CONTPAQi o plantilla (Unidad, Fuente, Proyecto,
+                    Partida, Concepto, Importe)
+                  </label>
                   <input
                     id="archivo"
                     type="file"

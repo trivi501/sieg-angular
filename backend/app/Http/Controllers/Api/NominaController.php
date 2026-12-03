@@ -6,16 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Auditoria;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\Nomina;
+use App\Models\NominaConceptoPartida;
 use App\Models\NominaRenglon;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoEgreso;
 use App\Services\ExcelNomina;
 use App\Services\ExcelTabla;
 use App\Services\GeneradorNomina;
+use App\Services\NominaContpaqi;
 use App\Services\PresupuestoService;
 use App\Services\TramiteClc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -199,9 +202,15 @@ class NominaController extends Controller
     public function importar(Request $request, Nomina $nomina): JsonResponse
     {
         $this->editable($nomina);
-        $request->validate(['archivo' => 'required|file|mimes:xlsx,xls,csv|max:10240'], [], ['archivo' => 'archivo']);
+        $request->validate(['archivo' => 'required|file|mimes:xlsx,xls,csv|max:20480'], [], ['archivo' => 'archivo']);
         $archivo = $request->file('archivo');
         $leido = ExcelNomina::leer($archivo->getRealPath());
+        // Sin el encabezado de la plantilla: puede ser la lista de raya de CONTPAQi o el archivo de partidas.
+        if (! $leido['renglones'] && $leido['errores'] && in_array(strtolower($archivo->getClientOriginalExtension()), ['xlsx', 'xls'], true)) {
+            if ($respuesta = $this->importarContpaqi($request, $nomina, $archivo)) {
+                return $respuesta;
+            }
+        }
         if (! $leido['errores'] && ! $leido['renglones']) {
             $leido['errores'][] = 'El archivo no tiene renglones.';
         }
@@ -248,6 +257,52 @@ class NominaController extends Controller
         $unidadesN = collect($renglones)->pluck('unidad_clave')->unique()->count();
 
         return response()->json(['message' => count($renglones)." renglón(es) importados de {$unidadesN} unidad(es) por $".number_format(collect($renglones)->sum('importe'), 2).'.']);
+    }
+
+    /**
+     * Importación desde CONTPAQi (la CLC de nómina por secretaría desde el detalle): con la lista de raya reemplaza
+     * los renglones, uno por secretaría, fuente, proyecto y partida; con el archivo de partidas actualiza qué concepto
+     * va en cada partida (sin tocar los renglones). null si el archivo no es ninguno de los dos.
+     */
+    private function importarContpaqi(Request $request, Nomina $nomina, UploadedFile $archivo): ?JsonResponse
+    {
+        $ruta = $archivo->getRealPath();
+        $nombre = $archivo->getClientOriginalName();
+        $raya = NominaContpaqi::leerNomina($ruta);
+        if ($raya['hojas']) {
+            if (! NominaConceptoPartida::exists()) {
+                throw ValidationException::withMessages(['archivo' => 'Es la lista de raya de CONTPAQi, pero falta el archivo de partidas: importa primero «Para Nuevo Programa» (qué concepto va en cada partida) y luego la lista de raya.']);
+            }
+            $armado = NominaContpaqi::armar($raya);
+            if ($errores = NominaContpaqi::errores($armado)) {
+                throw ValidationException::withMessages(['archivo' => implode(' ', $errores)]);
+            }
+            $guardado = $archivo->storeAs("nominas/{$nomina->id}", 'contpaqi_'.now()->format('Ymd_His').'.'.$archivo->getClientOriginalExtension(), 'local');
+            $anterior = $nomina->archivo_path;
+            Auditoria::enLote("Importación de {$nomina->nombreTipo()} {$nomina->folio_completo} desde CONTPAQi ({$nombre})", fn () => DB::transaction(function () use ($nomina, $armado, $guardado, $nombre) {
+                $nomina->renglones()->delete();
+                $nomina->renglones()->createMany(NominaContpaqi::renglonesNomina($armado));
+                $nomina->update(['archivo_path' => $guardado, 'archivo_nombre' => $nombre]);
+            }));
+            if ($anterior && $anterior !== $guardado) {
+                Storage::disk('local')->delete($anterior);
+            }
+
+            return response()->json(['message' => 'Lista de raya de CONTPAQi importada: '.count($armado['renglones']).' renglón(es) de '.count($armado['secretarias'])
+                .' secretaría(s) por $'.number_format(collect($armado['renglones'])->sum('importe'), 2).'. Al validarla se genera una CLC por secretaría.'.NominaContpaqi::avisos($armado)]);
+        }
+
+        $partidas = NominaContpaqi::leerPartidas($ruta);
+        if ($partidas['conceptos']) {
+            NominaContpaqi::guardarPartidas($partidas['conceptos'], $nombre, $request->user()->id);
+            $total = count($partidas['conceptos']);
+            $n = collect($partidas['conceptos'])->pluck('partida')->unique()->count();
+
+            return response()->json(['message' => "Archivo de partidas cargado: {$total} concepto(s) en {$n} partida(s). Los conceptos de esta nómina no cambiaron: ahora importa aquí la lista de raya de CONTPAQi."
+                .($partidas['avisos'] ? ' Avisos: '.implode(' ', $partidas['avisos']) : '')]);
+        }
+
+        return null;
     }
 
     public function archivo(Nomina $nomina)

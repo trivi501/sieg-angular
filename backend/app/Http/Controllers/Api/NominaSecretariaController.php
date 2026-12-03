@@ -52,13 +52,7 @@ class NominaSecretariaController extends Controller
         if (! $leido['conceptos']) {
             throw ValidationException::withMessages(['archivo' => 'No se encontraron conceptos: la hoja Percepciones debe traer la partida en la columna A y los conceptos en B (ID) y C (nombre).']);
         }
-        $user = $request->user();
-        Auditoria::enLote("Archivo de partidas de nómina ({$archivo->getClientOriginalName()})", fn () => DB::transaction(function () use ($leido, $archivo, $user) {
-            NominaConceptoPartida::query()->delete();
-            foreach ($leido['conceptos'] as $c) {
-                NominaConceptoPartida::create([...$c, 'archivo' => mb_substr($archivo->getClientOriginalName(), 0, 255), 'user_id' => $user->id]);
-            }
-        }));
+        NominaContpaqi::guardarPartidas($leido['conceptos'], $archivo->getClientOriginalName(), $request->user()->id);
         $partidas = collect($leido['conceptos'])->pluck('partida')->unique()->count();
 
         return response()->json([
@@ -96,19 +90,8 @@ class NominaSecretariaController extends Controller
             'concepto' => 'required|string|max:1000',
         ], [], ['fecha_pago' => 'fecha de pago']);
         [$armado] = $this->armar($archivo);
-        if ($armado['sin_partida']) {
-            throw ValidationException::withMessages(['archivo' => 'Hay percepciones sin partida en el archivo de partidas: '
-                .collect($armado['sin_partida'])->map(fn ($x) => "{$x['concepto']} ({$x['hoja']})")->implode(', ').'. Agrégalas y vuelve a subir el archivo de partidas.']);
-        }
-        if ($armado['sin_unidad']) {
-            throw ValidationException::withMessages(['archivo' => 'Asigna la secretaría de los departamentos: '
-                .collect($armado['sin_unidad'])->map(fn ($x) => "{$x['clave']} {$x['nombre']}")->implode(', ').'.']);
-        }
-        if (! $armado['renglones']) {
-            throw ValidationException::withMessages(['archivo' => 'La nómina no tiene importes para la CLC.']);
-        }
-        if ($negativo = collect($armado['renglones'])->firstWhere('importe', '<=', 0)) {
-            throw ValidationException::withMessages(['archivo' => "La partida {$negativo['partida']} de la unidad {$negativo['unidad_clave']} queda en $".number_format($negativo['importe'], 2).': revisa los ajustes de esa secretaría.']);
+        if ($errores = NominaContpaqi::errores($armado)) {
+            throw ValidationException::withMessages(['archivo' => implode(' ', $errores)]);
         }
 
         $user = $request->user();
@@ -125,7 +108,7 @@ class NominaSecretariaController extends Controller
                 'referencia' => mb_substr('CONTPAQI: '.$archivo->getClientOriginalName(), 0, 200),
                 'estado' => 'captura', 'user_id' => $user->id,
             ]);
-            $nomina->renglones()->createMany(array_map(fn ($r) => collect($r)->only(['id_cat_egreso_unidad_administrativa', 'unidad_clave', 'fuente', 'proyecto', 'partida', 'concepto', 'importe'])->all(), $armado['renglones']));
+            $nomina->renglones()->createMany(NominaContpaqi::renglonesNomina($armado));
             $ruta = $archivo->storeAs("nominas/{$nomina->id}", 'contpaqi_'.now()->format('Ymd_His').'.'.$archivo->getClientOriginalExtension(), 'local');
             $nomina->update(['archivo_path' => $ruta, 'archivo_nombre' => $archivo->getClientOriginalName()]);
 

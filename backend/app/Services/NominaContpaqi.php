@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Auditoria;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\NominaConceptoPartida;
 use App\Models\NominaDepartamento;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
@@ -323,6 +325,72 @@ final class NominaContpaqi
             'cambios_fuente' => $cambiosFuente,
             'periodo' => $leido['hojas'][0]['periodo'] ?? null,
         ];
+    }
+
+    /**
+     * Reemplaza el catálogo de conceptos por partida con lo leído del archivo de partidas.
+     *
+     * @param  array<int, array<string, mixed>>  $conceptos
+     */
+    public static function guardarPartidas(array $conceptos, string $archivo, ?int $userId): void
+    {
+        Auditoria::enLote("Archivo de partidas de nómina ({$archivo})", fn () => DB::transaction(function () use ($conceptos, $archivo, $userId) {
+            NominaConceptoPartida::query()->delete();
+            foreach ($conceptos as $c) {
+                NominaConceptoPartida::create([...$c, 'archivo' => mb_substr($archivo, 0, 255), 'user_id' => $userId]);
+            }
+        }));
+    }
+
+    /**
+     * Lo que impide generar los renglones de la nómina con lo armado (vacío si se puede).
+     *
+     * @return string[]
+     */
+    public static function errores(array $armado): array
+    {
+        $errores = [];
+        if ($armado['sin_partida']) {
+            $errores[] = 'Hay percepciones sin partida en el archivo de partidas: '
+                .collect($armado['sin_partida'])->map(fn ($x) => "{$x['concepto']} ({$x['hoja']})")->implode(', ').'. Agrégalas y vuelve a subir el archivo de partidas.';
+        }
+        if ($armado['sin_unidad']) {
+            $errores[] = 'Asigna la secretaría de los departamentos (Trámite → CLC de nómina por secretaría, paso 2): '
+                .collect($armado['sin_unidad'])->map(fn ($x) => "{$x['clave']} {$x['nombre']}")->implode(', ').'.';
+        }
+        if (! $errores && ! $armado['renglones']) {
+            $errores[] = 'La nómina no tiene importes para la CLC.';
+        }
+        if ($negativo = collect($armado['renglones'])->firstWhere('importe', '<=', 0)) {
+            $errores[] = "La partida {$negativo['partida']} de la unidad {$negativo['unidad_clave']} queda en $".number_format($negativo['importe'], 2).': revisa los ajustes de esa secretaría.';
+        }
+
+        return $errores;
+    }
+
+    /**
+     * Los renglones como los guarda la nómina (NominaRenglon).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function renglonesNomina(array $armado): array
+    {
+        return array_map(fn ($r) => collect($r)->only(['id_cat_egreso_unidad_administrativa', 'unidad_clave', 'fuente', 'proyecto', 'partida', 'concepto', 'importe'])->all(), $armado['renglones']);
+    }
+
+    /** Avisos de lo armado que no impiden generar (cambios de fuente y partidas sin línea en el presupuesto). */
+    public static function avisos(array $armado): string
+    {
+        $avisos = [];
+        foreach ($armado['cambios_fuente'] as $x) {
+            $avisos[] = "{$x['unidad_clave']} partida {$x['partida']} ({$x['conceptos']}) se cargó a la fuente {$x['fuente']}, proy. {$x['proyecto']}: con la fuente {$x['fuente_concepto']} no existe en el presupuesto";
+        }
+        if ($armado['sin_presupuesto']) {
+            $avisos[] = count($armado['sin_presupuesto']).' partida(s) no existen en el presupuesto de su secretaría ('
+                .collect($armado['sin_presupuesto'])->map(fn ($x) => "{$x['unidad_clave']} {$x['partida']}")->implode(', ').'): Control Presupuestal las verá sin suficiencia';
+        }
+
+        return $avisos ? ' Avisos: '.implode('; ', $avisos).'.' : '';
     }
 
     /** Clave de unidad sugerida para un departamento de CONTPAQi (por su número). */
