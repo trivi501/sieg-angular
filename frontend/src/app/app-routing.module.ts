@@ -153,6 +153,12 @@ const routes: Routes = [
         data: { permission: 'nomina-index' },
         loadComponent: () => import('./pages/nomina/nomina-detalle.component').then((c) => c.NominaDetalleComponent)
       },
+      // CLC de nómina por secretaría desde la lista de raya de CONTPAQi y el archivo de partidas.
+      {
+        path: 'nomina-secretarias',
+        data: { permission: 'nomina-clc-secretaria' },
+        loadComponent: () => import('./pages/nomina/nomina-secretarias.component').then((c) => c.NominaSecretariasComponent)
+      },
       // Padrón de proveedores del Órgano Interno de Control: expediente, cédula y alertas.
       {
         path: 'padron',

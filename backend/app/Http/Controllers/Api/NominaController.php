@@ -8,6 +8,7 @@ use App\Models\EgresoUnidadAdministrativa;
 use App\Models\Nomina;
 use App\Models\NominaRenglon;
 use App\Models\OrdenCompra;
+use App\Models\PresupuestoEgreso;
 use App\Services\ExcelNomina;
 use App\Services\ExcelTabla;
 use App\Services\GeneradorNomina;
@@ -341,16 +342,20 @@ class NominaController extends Controller
             return [];
         }
         $lineas = app(PresupuestoService::class)->lineas($renglones->pluck('unidad_clave')->unique()->values()->all())->keyBy('clave');
+        // Si la línea no existe en el presupuesto de la unidad, el nombre de la partida se toma de cualquier otra unidad.
+        $nombres = PresupuestoEgreso::whereIn('PARTIDA', $renglones->pluck('partida')->unique()->values())
+            ->pluck('NOMBRE_PARTIDA', 'PARTIDA')->map(fn ($n) => trim((string) $n));
 
         return $renglones->groupBy(fn ($r) => PresupuestoService::clave($r->unidad_clave, $r->fuente, $r->proyecto, $r->partida))
-            ->map(function ($rs, $clave) use ($lineas) {
+            ->map(function ($rs, $clave) use ($lineas, $nombres) {
                 $r = $rs->first();
                 $linea = $lineas[$clave] ?? null;
                 $requerido = round($rs->sum('importe'), 2);
 
                 return [
                     'unidad_clave' => $r->unidad_clave, 'fuente' => $r->fuente, 'proyecto' => $r->proyecto, 'partida' => $r->partida,
-                    'nombre_partida' => $linea['nombre_partida'] ?? null,
+                    'nombre_partida' => ($linea['nombre_partida'] ?? null) ?: ($nombres[$r->partida] ?? null),
+                    'existe' => $linea !== null,
                     'requerido' => $requerido,
                     'disponible' => $linea['disponible'] ?? 0,
                     'suficiente' => $linea !== null && $requerido <= $linea['disponible'],

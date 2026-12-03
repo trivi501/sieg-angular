@@ -99,6 +99,8 @@ export interface DetalleNomina {
     proyecto: string;
     partida: string;
     nombre_partida: string | null;
+    /** false: esa partida (con su proyecto y fuente) no existe en el presupuesto de la unidad. */
+    existe: boolean;
     requerido: number;
     disponible: number;
     suficiente: boolean;

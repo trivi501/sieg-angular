@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CombustibleController;
 use App\Http\Controllers\Api\ContabilidadController;
 use App\Http\Controllers\Api\ContratoController;
 use App\Http\Controllers\Api\NominaController;
+use App\Http\Controllers\Api\NominaSecretariaController;
 use App\Http\Controllers\Api\FacturaController;
 use App\Http\Controllers\Api\FondoLimiteController;
 use App\Http\Controllers\Api\ModificacionPresupuestalController;
@@ -242,6 +243,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('opciones', [NominaController::class, 'opciones'])->middleware('permission:nomina-index');
         Route::get('plantilla', [NominaController::class, 'plantilla'])->middleware('permission:nomina-create');
         Route::post('', [NominaController::class, 'store'])->middleware('permission:nomina-create');
+        // CLC de nómina por secretaría desde la lista de raya de CONTPAQi.
+        Route::prefix('secretarias')->middleware('permission:nomina-clc-secretaria')->group(function () {
+            Route::get('catalogo', [NominaSecretariaController::class, 'catalogo']);
+            Route::post('partidas', [NominaSecretariaController::class, 'subirPartidas']);
+            Route::put('departamentos/{departamento}', [NominaSecretariaController::class, 'guardarDepartamento'])->whereNumber('departamento');
+            Route::post('previsualizar', [NominaSecretariaController::class, 'previsualizar']);
+            Route::post('generar', [NominaSecretariaController::class, 'generar']);
+        });
         Route::whereNumber(['nomina', 'renglon'])->group(function () {
             Route::get('{nomina}', [NominaController::class, 'show'])->middleware('permission:nomina-index');
             Route::put('{nomina}', [NominaController::class, 'update'])->middleware('permission:nomina-create');
