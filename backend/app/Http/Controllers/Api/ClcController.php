@@ -77,6 +77,8 @@ class ClcController extends Controller
                 'devolucion' => in_array($o->clc_estado, ['devuelta', 'generada'], true) ? $o->movimientosClc->first()?->observaciones : null,
                 // Fondo revolvente, viáticos o combustible: el área la envía directo a Control Presupuestal.
                 'directo' => TramiteClc::directoACp($o),
+                // Nómina: entra directo a Egresos, que la sube a Sindicatura; Sindicatura la regresa a Egresos.
+                'nomina' => TramiteClc::esNomina($o),
                 // Entra en "Seguimiento": todas para quien participa en el trámite; las de su secretaría para los demás.
                 'seguimiento' => $todas || in_array((int) $o->requisicion?->id_cat_egreso_unidad_administrativa, $propias, true),
             ]);

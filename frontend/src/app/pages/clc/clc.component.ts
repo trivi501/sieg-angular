@@ -116,6 +116,7 @@ export class ClcComponent {
       (c) =>
         grupo.estados.includes(c.estado) &&
         (grupo.directo === undefined || c.directo === grupo.directo) &&
+        (grupo.nomina === undefined || c.nomina === grupo.nomina) &&
         (!soloPropias || c.seguimiento) &&
         this.coincide(c)
     );

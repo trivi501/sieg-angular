@@ -361,7 +361,7 @@ class NominaController extends Controller
     {
         $registros = $generador->generar($nomina, $request->user());
 
-        return response()->json(['message' => "{$nomina->folio_completo} validada: se generaron {$registros->count()} CLC (".$registros->pluck('clc_folio_completo')->implode(', ').'), ya en la bandeja de Control Presupuestal.']);
+        return response()->json(['message' => "{$nomina->folio_completo} validada: se generaron {$registros->count()} CLC (".$registros->pluck('clc_folio_completo')->implode(', ').'), ya en la bandeja de Egresos para subirlas a Sindicatura.']);
     }
 
     public function rechazar(Request $request, Nomina $nomina): JsonResponse

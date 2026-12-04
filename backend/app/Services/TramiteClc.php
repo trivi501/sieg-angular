@@ -23,6 +23,9 @@ use Illuminate\Validation\ValidationException;
  *
  * Las CLC de fondos revolventes, viáticos y bitácoras de combustible no pasan por Recursos Materiales: el área las
  * envía directo a Control Presupuestal, y si este las devuelve regresan al área.
+ *
+ * Las CLC de nómina (las genera Control Presupuestal al validar la nómina) entran directo a Egresos; Egresos las sube
+ * a Sindicatura y Sindicatura se las regresa firmadas para el pago:  Egresos → Sindicatura → Egresos (pago).
  */
 final class TramiteClc
 {
@@ -45,6 +48,8 @@ final class TramiteClc
         'devuelta' => ['Devuelta a Recursos Materiales', 'recursos_materiales'],
         'enviada_cp' => ['Enviada a Control Presupuestal', 'control_presupuestal'],
         'recibida_cp' => ['En revisión (Control Presupuestal)', 'control_presupuestal'],
+        // Nómina: entra directo a Egresos, que la sube a Sindicatura.
+        'nomina_egresos' => ['En Egresos (nómina, por enviar a Sindicatura)', 'egresos'],
         'enviada_sindicatura' => ['Enviada a Sindicatura', 'sindicatura'],
         'recibida_sindicatura' => ['En Sindicatura', 'sindicatura'],
         'enviada_cp_firmada' => ['Enviada a Control Presupuestal (firmada)', 'control_presupuestal'],
@@ -72,8 +77,12 @@ final class TramiteClc
         // Las que llegaron directo del área regresan al área (generada), no a Recursos Materiales.
         'devolver' => ['etiqueta' => 'Devolver con observaciones', 'de' => ['recibida_cp'], 'a' => 'devuelta', 'a_directo' => 'generada', 'permiso' => 'clc-control-presupuestal', 'observaciones' => true],
         'enviar_sindicatura' => ['etiqueta' => 'Enviar a Sindicatura', 'de' => ['recibida_cp'], 'a' => 'enviada_sindicatura', 'permiso' => 'clc-control-presupuestal', 'envio' => ['control_presupuestal', 'sindicatura'], 'relacion' => true],
+        // Nómina: Egresos la sube a Sindicatura (con relación).
+        'enviar_sindicatura_egresos' => ['etiqueta' => 'Enviar a Sindicatura', 'de' => ['nomina_egresos'], 'a' => 'enviada_sindicatura', 'permiso' => 'clc-egresos', 'envio' => ['egresos', 'sindicatura'], 'relacion' => true, 'nomina' => true],
         'recibir_sindicatura' => ['etiqueta' => 'Recibir', 'de' => ['enviada_sindicatura'], 'a' => 'recibida_sindicatura', 'permiso' => 'clc-sindicatura', 'recibe' => true],
-        'enviar_cp_firmada' => ['etiqueta' => 'Enviar a Control Presupuestal', 'de' => ['recibida_sindicatura'], 'a' => 'enviada_cp_firmada', 'permiso' => 'clc-sindicatura', 'envio' => ['sindicatura', 'control_presupuestal'], 'relacion' => true],
+        'enviar_cp_firmada' => ['etiqueta' => 'Enviar a Control Presupuestal', 'de' => ['recibida_sindicatura'], 'a' => 'enviada_cp_firmada', 'permiso' => 'clc-sindicatura', 'envio' => ['sindicatura', 'control_presupuestal'], 'relacion' => true, 'nomina' => false],
+        // Nómina: Sindicatura la regresa firmada a Egresos (no a Control Presupuestal).
+        'enviar_egresos_firmada' => ['etiqueta' => 'Enviar a Egresos', 'de' => ['recibida_sindicatura'], 'a' => 'enviada_egresos', 'permiso' => 'clc-sindicatura', 'envio' => ['sindicatura', 'egresos'], 'relacion' => true, 'nomina' => true],
         'recibir_cp_firmada' => ['etiqueta' => 'Recibir', 'de' => ['enviada_cp_firmada'], 'a' => 'recibida_cp_firmada', 'permiso' => 'clc-control-presupuestal', 'recibe' => true],
         'enviar_egresos' => ['etiqueta' => 'Enviar a Egresos', 'de' => ['recibida_cp_firmada'], 'a' => 'enviada_egresos', 'permiso' => 'clc-control-presupuestal', 'envio' => ['control_presupuestal', 'egresos'], 'relacion' => false],
         'recibir_egresos' => ['etiqueta' => 'Recibir', 'de' => ['enviada_egresos'], 'a' => 'recibida_egresos', 'permiso' => 'clc-egresos', 'recibe' => true],
@@ -85,6 +94,12 @@ final class TramiteClc
     {
         return $orden->tramite_servicio_id !== null
             && in_array($orden->tramiteServicio?->tipo, self::TIPOS_DIRECTO_A_CP, true);
+    }
+
+    /** La CLC es de una nómina: entra directo a Egresos, que la sube a Sindicatura. */
+    public static function esNomina(OrdenCompra $orden): bool
+    {
+        return $orden->nomina_id !== null;
     }
 
     public static function descripcion(?string $estado): string
@@ -107,7 +122,7 @@ final class TramiteClc
     public const CANCELA_HASTA = [
         'area' => ['generada', 'enviada_rm'],
         'recursos_materiales' => ['generada', 'enviada_rm', 'recibida_rm', 'devuelta', 'enviada_cp'],
-        'control_presupuestal' => ['generada', 'enviada_rm', 'recibida_rm', 'devuelta', 'enviada_cp', 'recibida_cp', 'enviada_sindicatura'],
+        'control_presupuestal' => ['generada', 'enviada_rm', 'recibida_rm', 'devuelta', 'enviada_cp', 'recibida_cp', 'nomina_egresos', 'enviada_sindicatura'],
     ];
 
     /** Por qué el usuario no puede cancelar la CLC en el paso en que está (null = sí puede). */
@@ -224,6 +239,16 @@ final class TramiteClc
                     throw ValidationException::withMessages(['ordenes' => ($config['directo']
                         ? 'Solo las CLC de fondos revolventes, viáticos y combustible van directo a Control Presupuestal: '
                         : 'Las CLC de fondos revolventes, viáticos y combustible no pasan por Recursos Materiales; envíalas a Control Presupuestal: ')
+                        .$otras->pluck('clc_folio_completo')->implode(', ').'.']);
+                }
+            }
+
+            if (isset($config['nomina'])) {
+                $otras = $ordenes->reject(fn ($o) => self::esNomina($o) === $config['nomina']);
+                if ($otras->isNotEmpty()) {
+                    throw ValidationException::withMessages(['ordenes' => ($config['nomina']
+                        ? 'Solo las CLC de nómina van entre Egresos y Sindicatura: '
+                        : 'Las CLC de nómina regresan de Sindicatura a Egresos, no a Control Presupuestal: ')
                         .$otras->pluck('clc_folio_completo')->implode(', ').'.']);
                 }
             }

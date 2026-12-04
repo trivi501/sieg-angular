@@ -21,8 +21,8 @@ use Illuminate\Validation\ValidationException;
  *     cualquier unidad no alcanza, no se valida nada y se dice cuáles).
  *  2. El registro sin factura que guarda la CLC (folio PN-AÑO-0001), a favor de la cuenta de nómina, la
  *     institución o la persona.
- *  3. La CLC, que entra al trámite ya en Control Presupuestal (la nómina no pasa por el área ni por Recursos
- *     Materiales: ya la revisó Control Presupuestal al validarla).
+ *  3. La CLC, que entra al trámite directo en Egresos: Egresos la sube a Sindicatura y esta se la regresa firmada
+ *     para el pago (no pasa por el área, Recursos Materiales ni Control Presupuestal: ya la revisó al validarla).
  */
 class GeneradorNomina
 {
@@ -68,9 +68,9 @@ class GeneradorNomina
             foreach ($requisiciones as $requisicion) {
                 $registro = $this->registro($nomina, $requisicion, $user);
                 app(OrdenCompraController::class)->crearClc($registro, " ({$nomina->nombreTipo()} {$nomina->folio_completo})");
-                // Entra directo a Control Presupuestal: queda en su bandeja para enviarla a Sindicatura.
-                $registro->refresh()->update(['clc_estado' => 'recibida_cp']);
-                $this->tramite->movimiento($registro, 'recibir_cp', 'generada', 'recibida_cp', null, "Validada con {$nomina->folio_completo} por Control Presupuestal.", $user);
+                // Entra directo a Egresos: queda en su bandeja para subirla a Sindicatura (TramiteClc).
+                $registro->refresh()->update(['clc_estado' => 'nomina_egresos']);
+                $this->tramite->movimiento($registro, 'recibir_egresos', 'generada', 'nomina_egresos', null, "Validada con {$nomina->folio_completo} por Control Presupuestal; entra directo a Egresos.", $user);
                 $registros->push($registro);
             }
 

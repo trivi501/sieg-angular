@@ -36,7 +36,7 @@ final class NominaContpaqi
     /** Equivalencia sugerida departamento de CONTPAQi → clave de unidad: [desde, hasta, clave]; gana la primera. */
     private const SUGERENCIAS = [
         [1000, 1499, '140'], [1500, 1999, '130'],
-        [2003, 2003, '910'], [2200, 2299, 'C10'], [2000, 2199, '120'],
+        [2200, 2299, 'C10'], [2000, 2199, '120'],
         [3999, 3999, '310'], [3000, 3998, '210'],
         [4000, 4199, '420'], [4200, 4499, '430'], [4500, 4999, 'F10'],
         [5000, 5999, '310'],

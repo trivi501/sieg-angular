@@ -20,6 +20,8 @@ export interface Clc {
   unidad: string | null;
   /** Fondo revolvente, viáticos o combustible: el área la envía directo a Control Presupuestal (sin Recursos Materiales). */
   directo: boolean;
+  /** Nómina: entra directo a Egresos, que la sube a Sindicatura; Sindicatura la regresa a Egresos. */
+  nomina: boolean;
   /** La subió un regidor o su asistente: cargo y nombre del regidor. */
   regidor: string | null;
   relacion: string | null;
@@ -107,6 +109,8 @@ export interface Grupo {
   acciones: string[];
   /** Solo las CLC que van (true) o no van (false) directo a Control Presupuestal; sin indicar, todas. */
   directo?: boolean;
+  /** Solo las CLC que son (true) o no son (false) de nómina; sin indicar, todas. */
+  nomina?: boolean;
 }
 
 export interface Bandeja {
@@ -157,8 +161,9 @@ export const BANDEJAS: Bandeja[] = [
     titulo: 'Sindicatura',
     permisos: ['clc-sindicatura'],
     grupos: [
-      { titulo: 'Por recibir de Control Presupuestal', estados: ['enviada_sindicatura'], acciones: ['recibir_sindicatura'] },
-      { titulo: 'En Sindicatura — por enviar a Control Presupuestal', estados: ['recibida_sindicatura'], acciones: ['enviar_cp_firmada'] }
+      { titulo: 'Por recibir (de Control Presupuestal; las de nómina, de Egresos)', estados: ['enviada_sindicatura'], acciones: ['recibir_sindicatura'] },
+      { titulo: 'En Sindicatura — por enviar a Control Presupuestal', estados: ['recibida_sindicatura'], acciones: ['enviar_cp_firmada'], nomina: false },
+      { titulo: 'Nómina en Sindicatura — por regresar a Egresos', estados: ['recibida_sindicatura'], acciones: ['enviar_egresos_firmada'], nomina: true }
     ]
   },
   {
@@ -166,7 +171,8 @@ export const BANDEJAS: Bandeja[] = [
     titulo: 'Egresos',
     permisos: ['clc-egresos', 'ordenes-compra-pagar'],
     grupos: [
-      { titulo: 'Por recibir de Control Presupuestal', estados: ['enviada_egresos'], acciones: ['recibir_egresos'] },
+      { titulo: 'Nómina — por enviar a Sindicatura', estados: ['nomina_egresos'], acciones: ['enviar_sindicatura_egresos'] },
+      { titulo: 'Por recibir (de Control Presupuestal; las de nómina, de Sindicatura)', estados: ['enviada_egresos'], acciones: ['recibir_egresos'] },
       { titulo: 'Por pagar', estados: ['recibida_egresos'], acciones: ['pagar'] }
     ]
   }
