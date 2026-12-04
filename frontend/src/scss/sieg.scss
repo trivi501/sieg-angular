@@ -209,3 +209,107 @@ $sieg-fondo-suave: #f7f8fa;
     color: $gray-600;
   }
 }
+
+// Menú lateral con los colores institucionales (guinda y dorado). Los temas Oscuro y Alto contraste conservan su
+// propio menú (scss/temas.scss); Lectura cómoda y Daltonismo usan este.
+$sieg-dorado: #c4956f;
+$sieg-dorado-claro: #e6c7a8;
+
+html:not([data-sieg-tema='oscuro']):not([data-sieg-tema='contraste']) .pc-sidebar {
+  --pc-sidebar-background: #{$sieg-guinda};
+  background: linear-gradient(180deg, $sieg-guinda 0%, #5a2333 100%);
+  border-right: 0;
+  color: rgba(#fff, 0.85);
+
+  // El logo tiene letras guinda: va sobre una franja blanca con filo dorado.
+  .m-header {
+    background: #fff;
+    border-bottom: 3px solid $sieg-dorado;
+  }
+
+  ng-scrollbar {
+    --scrollbar-thumb-color: rgba(255, 255, 255, 0.25);
+    --scrollbar-thumb-hover-color: rgba(255, 255, 255, 0.4);
+  }
+
+  a,
+  .nav-link,
+  .coded-mtext,
+  .coded-micon,
+  .coded-micon i {
+    color: rgba(#fff, 0.85) !important;
+  }
+
+  .coded-menu-caption,
+  .coded-menu-caption label {
+    color: $sieg-dorado-claro !important;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .coded-inner-navbar {
+    li > a:hover,
+    li > a:focus-visible {
+      background: rgba(#fff, 0.08) !important;
+      color: #fff !important;
+
+      .coded-mtext,
+      .coded-micon,
+      .coded-micon i {
+        color: #fff !important;
+      }
+    }
+
+    // Área abierta (desplegable) o activa.
+    .coded-hasmenu.active > a,
+    .coded-hasmenu.coded-trigger > a {
+      background: rgba(#fff, 0.1) !important;
+
+      .coded-mtext,
+      .coded-micon,
+      .coded-micon i {
+        color: #fff !important;
+      }
+    }
+
+    .coded-submenu {
+      background: transparent;
+
+      li > a {
+        color: rgba(#fff, 0.78) !important;
+      }
+
+      li.active > a {
+        background: rgba($sieg-dorado, 0.25) !important;
+        color: #fff !important;
+        font-weight: 600;
+
+        &::before {
+          background: $sieg-dorado !important;
+        }
+      }
+    }
+
+    // Opción suelta activa (Inicio).
+    > app-nav-group > app-nav-item li.nav-item.active {
+      background: rgba($sieg-dorado, 0.25) !important;
+
+      &::before {
+        background: $sieg-dorado !important;
+      }
+
+      > a,
+      > a .coded-mtext,
+      > a .coded-micon,
+      > a .coded-micon i {
+        color: #fff !important;
+      }
+    }
+
+    > app-nav-group > app-nav-item li.nav-item:hover {
+      background: rgba(#fff, 0.08) !important;
+    }
+  }
+}
