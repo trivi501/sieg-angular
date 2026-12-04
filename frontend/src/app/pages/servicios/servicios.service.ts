@@ -184,7 +184,7 @@ export interface DetalleTramite {
   /** revisar: fondo enviado a validar; Control Presupuestal valida o no cada factura. */
   /** cancelar_todo: fondo validado; al cancelarlo se cancelan también su CLC y su requisición. */
   /** suficiencia: revisar la suficiencia (servicios y combustible); validar: generar requisición, OC y CLC (ya con suficiencia). */
-  puede: { editar: boolean; enviar: boolean; suficiencia: boolean; validar: boolean; revisar: boolean; cancelar: boolean; cancelar_todo: boolean; documentos: boolean };
+  puede: { editar: boolean; enviar: boolean; suficiencia: boolean; validar: boolean; revisar: boolean; rechazar: boolean; cancelar: boolean; cancelar_todo: boolean; documentos: boolean };
   /** Solo en una bitácora de combustible: sus facturas del Excel del proveedor y sus tickets. */
   combustible: ResumenCombustible | null;
 }

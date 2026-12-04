@@ -229,13 +229,14 @@ class TramiteServicioController extends Controller
                 // Combustible: no se envía a validar; el área genera la CLC (suficiencia y generar).
                 'enviar' => $editable && ! $tramite->esCombustible(),
                 // Servicios y combustible: primero la suficiencia; con suficiencia, generar (validar).
-                'suficiencia' => $tramite->esCombustible() ? $this->puedeGenerarCombustible($tramite, $user)
-                    : $tramite->requiereSuficienciaPrevia() && $tramite->estado === 'por_validar' && $user->can($tramite->permiso('validar')),
-                'validar' => ($tramite->esCombustible() ? $this->puedeGenerarCombustible($tramite, $user)
-                    : $tramite->estado === 'por_validar' && $user->can($tramite->permiso('validar')))
+                // Servicios: también el área dueña, cuando ya están validadas todas sus facturas.
+                'suficiencia' => $tramite->requiereSuficienciaPrevia() && $this->puedeGenerar($tramite, $user),
+                'validar' => $this->puedeGenerar($tramite, $user)
                     && (! $tramite->requiereSuficienciaPrevia() || $tramite->suficiencia === true),
-                // Fondo: Control Presupuestal valida o no cada factura antes de validar el fondo.
+                // Fondo y servicios: quien valida revisa (valida o no) cada factura antes de validar o generar.
                 'revisar' => $tramite->revisaPorFactura() && $tramite->estado === 'por_validar' && $user->can($tramite->permiso('validar')),
+                // Regresar al área con observaciones: solo quien valida (combustible no se envía a validar).
+                'rechazar' => ! $tramite->esCombustible() && $tramite->estado === 'por_validar' && $user->can($tramite->permiso('validar')),
                 'cancelar' => $this->puedeCancelar($tramite, $user),
                 // Fondo validado: al cancelarlo se cancelan también su CLC y su requisición.
                 'cancelar_todo' => $tramite->estado === 'validado',
@@ -580,7 +581,7 @@ class TramiteServicioController extends Controller
     public function validar(Request $request, TramiteServicio $tramite, GeneradorTramiteServicio $generador): JsonResponse
     {
         $this->autorizar($tramite);
-        abort_unless($tramite->esCombustible() ? $this->puedeGenerarCombustible($tramite, $request->user()) : $request->user()->can($tramite->permiso('validar')), 403);
+        abort_unless($this->puedeGenerar($tramite, $request->user(), false), 403, 'Se genera cuando están validadas todas sus facturas.');
         if ($tramite->revisaPorFactura() && $tramite->estado === 'por_validar') {
             $facturas = $tramite->facturas()->get();
             if ($rechazadas = $facturas->where('revision', 'rechazada')->count()) {
@@ -607,8 +608,8 @@ class TramiteServicioController extends Controller
     public function suficiencia(Request $request, TramiteServicio $tramite, GeneradorTramiteServicio $generador): JsonResponse
     {
         $this->autorizar($tramite);
-        abort_unless($tramite->esCombustible() ? $this->puedeGenerarCombustible($tramite, $request->user()) : $request->user()->can($tramite->permiso('validar')), 403);
         abort_unless($tramite->requiereSuficienciaPrevia(), 404);
+        abort_unless($this->puedeGenerar($tramite, $request->user(), false), 403, 'La suficiencia se valida cuando están validadas todas sus facturas.');
         // Servicios: primero se valida cada factura.
         if ($tramite->revisaPorFactura() && ($faltan = $tramite->facturas()->where(fn ($q) => $q->whereNull('revision')->orWhere('revision', '!=', 'validada'))->count())) {
             return $this->error("Primero valida cada factura: falta(n) {$faltan} por validar o corregir.");
@@ -781,6 +782,36 @@ class TramiteServicioController extends Controller
     {
         return $tramite->esCombustible() && in_array($tramite->estado, ['captura', 'rechazado', 'por_validar'], true)
             && ($this->puedeCapturar($user) || $user->can($tramite->permiso('validar')));
+    }
+
+    /**
+     * Validar la suficiencia y generar requisición, OC y CLC (o validar el fondo). Combustible: el área o la unidad de
+     * combustibles. Fondo y viáticos: solo quien valida. Servicios: quien valida o, ya validadas por quien valida todas
+     * sus facturas, el área dueña (servicios-create; autorizar() ya la limita a su secretaría). Con $porEstado = false
+     * no se revisa el estado (las acciones lo rechazan después con su propio mensaje).
+     */
+    private function puedeGenerar(TramiteServicio $tramite, $user, bool $porEstado = true): bool
+    {
+        if ($tramite->esCombustible()) {
+            return $this->puedeGenerarCombustible($tramite, $user);
+        }
+        if ($porEstado && $tramite->estado !== 'por_validar') {
+            return false;
+        }
+        if ($user->can($tramite->permiso('validar'))) {
+            return true;
+        }
+
+        return $tramite->tipo === 'servicio' && $tramite->estado === 'por_validar' && $this->puedeCapturar($user)
+            && $this->facturasValidadas($tramite);
+    }
+
+    /** Tiene facturas y quien valida ya validó todas (ninguna por revisar ni no validada). */
+    private function facturasValidadas(TramiteServicio $tramite): bool
+    {
+        $revisiones = $tramite->relationLoaded('facturas') ? $tramite->facturas->pluck('revision') : $tramite->facturas()->pluck('revision');
+
+        return $revisiones->isNotEmpty() && $revisiones->every(fn ($r) => $r === 'validada');
     }
 
     private function exigirEditable(TramiteServicio $tramite): void

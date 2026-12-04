@@ -195,7 +195,12 @@ Route::middleware('auth:sanctum')->group(function () {
         // Combustible: la unidad de combustibles (combustible-cargar) también captura en las bitácoras de todas las áreas, y
         // el área genera su CLC (suficiencia y generar) sin enviarla a validar.
         $crea = $prefijo === 'combustible' ? 'combustible-create|combustible-cargar' : "{$prefijo}-create";
-        $genera = $prefijo === 'combustible' ? 'combustible-create|combustible-cargar|combustible-validar' : "{$prefijo}-validar";
+        // Servicios: con sus facturas ya validadas, el área dueña también valida la suficiencia y genera (lo revisa el controlador).
+        $genera = match ($prefijo) {
+            'combustible' => 'combustible-create|combustible-cargar|combustible-validar',
+            'servicios' => 'servicios-create|servicios-validar',
+            default => "{$prefijo}-validar",
+        };
         Route::prefix($prefijo)->whereNumber(['tramite', 'factura'])->group(function () use ($prefijo, $tipo, $crea, $genera) {
             Route::get('', [TramiteServicioController::class, 'index'])->defaults('tipo', $tipo)->middleware("permission:{$prefijo}-index");
             Route::post('', [TramiteServicioController::class, 'store'])->defaults('tipo', $tipo)->middleware("permission:{$crea}");

@@ -50,8 +50,8 @@
           icono="check"
         ></button>
       }
-      <!-- Combustible: el área genera sin que nadie más la valide; no hay "no validar" -->
-      @if ((d.puede.validar || d.puede.suficiencia) && !combustible) {
+      <!-- Solo quien valida regresa con observaciones (no el área dueña que genera, ni en combustible) -->
+      @if (d.puede.rechazar) {
         <button type="button" class="btn btn-outline-danger" (click)="modo.set('rechazar')" appAccion="No validar (con observaciones)" icono="close"></button>
       }
       @if (d.puede.cancelar) {
