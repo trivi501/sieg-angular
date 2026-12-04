@@ -18,6 +18,7 @@ import {
   CheckOutline,
   EyeOutline,
   FontSizeOutline,
+  LayoutOutline,
   LogoutOutline,
   MoonOutline,
   UserOutline
@@ -48,7 +49,7 @@ export class NavRightComponent {
   // constructor
   constructor() {
     this.iconService.addIcon(
-      ...[LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, CheckOutline]
+      ...[LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, LayoutOutline, CheckOutline]
     );
 
     if (this.auth.can('tickets-index')) {

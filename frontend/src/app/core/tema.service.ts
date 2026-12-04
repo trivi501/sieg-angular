@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-export type IdTema = 'institucional' | 'oscuro' | 'contraste' | 'lectura' | 'daltonismo';
+export type IdTema = 'institucional' | 'blanco' | 'oscuro' | 'contraste' | 'lectura' | 'daltonismo';
 
 export interface Tema {
   id: IdTema;
@@ -14,6 +14,7 @@ export interface Tema {
 /** Temas de la interfaz. Los estilos de cada uno están en src/scss/temas.scss ([data-sieg-tema]). */
 export const TEMAS: Tema[] = [
   { id: 'institucional', nombre: 'Institucional', descripcion: 'Colores del Ayuntamiento, fondo claro.', icono: 'bank' },
+  { id: 'blanco', nombre: 'Blanco', descripcion: 'Todo claro: menú blanco con detalles guinda.', icono: 'layout' },
   { id: 'oscuro', nombre: 'Oscuro', descripcion: 'Para poca luz o muchas horas frente a la pantalla.', icono: 'moon' },
   { id: 'contraste', nombre: 'Alto contraste', descripcion: 'Texto y bordes más marcados, para baja visión.', icono: 'eye' },
   { id: 'lectura', nombre: 'Lectura cómoda', descripcion: 'Letra más grande y más espacio entre renglones.', icono: 'font-size' },

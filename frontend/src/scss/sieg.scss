@@ -210,12 +210,12 @@ $sieg-fondo-suave: #f7f8fa;
   }
 }
 
-// Menú lateral con los colores institucionales (guinda y dorado). Los temas Oscuro y Alto contraste conservan su
-// propio menú (scss/temas.scss); Lectura cómoda y Daltonismo usan este.
+// Menú lateral con los colores institucionales (guinda y dorado). Los temas Blanco, Oscuro y Alto contraste tienen
+// su propio menú (scss/temas.scss); Lectura cómoda y Daltonismo usan este.
 $sieg-dorado: #c4956f;
 $sieg-dorado-claro: #e6c7a8;
 
-html:not([data-sieg-tema='oscuro']):not([data-sieg-tema='contraste']) .pc-sidebar {
+html:not([data-sieg-tema='blanco']):not([data-sieg-tema='oscuro']):not([data-sieg-tema='contraste']) .pc-sidebar {
   --pc-sidebar-background: #{$sieg-guinda};
   background: linear-gradient(180deg, $sieg-guinda 0%, #5a2333 100%);
   border-right: 0;

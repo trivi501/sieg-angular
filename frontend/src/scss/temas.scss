@@ -552,3 +552,89 @@ $d-verdeazul: #009e73;
   .estado-req-11 { background-color: #00446e; }
   .estado-req-12 { background-color: $d-naranja; }
 }
+
+// =====================================================================================================================
+// Blanco: todo claro. Menú lateral blanco con letras oscuras y detalles guinda y dorado.
+// =====================================================================================================================
+[data-sieg-tema='blanco'] {
+  --pc-sidebar-background: #fff;
+
+  body,
+  .pc-container {
+    background: #fff;
+  }
+
+  .pc-sidebar {
+    background: #fff;
+    border-right: 1px solid #eee5dc;
+
+    .m-header {
+      border-bottom: 1px solid #eee5dc;
+    }
+
+    a,
+    .nav-link,
+    .coded-mtext,
+    .coded-micon,
+    .coded-micon i {
+      color: #3a3d42;
+    }
+
+    .coded-menu-caption,
+    .coded-menu-caption label {
+      color: #a0714c;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .coded-inner-navbar {
+      li > a:hover {
+        background: #f8f2ec !important;
+        color: #7a3446;
+
+        .coded-mtext,
+        .coded-micon,
+        .coded-micon i {
+          color: #7a3446;
+        }
+      }
+
+      .coded-hasmenu.coded-trigger > a {
+        background: transparent !important;
+
+        .coded-mtext,
+        .coded-micon,
+        .coded-micon i {
+          color: #7a3446;
+          font-weight: 600;
+        }
+      }
+
+      .coded-submenu li.active > a {
+        background: rgba(122, 52, 70, 0.08) !important;
+        color: #7a3446 !important;
+        font-weight: 600;
+
+        &::before {
+          background: #7a3446 !important;
+        }
+      }
+
+      > app-nav-group > app-nav-item li.nav-item.active {
+        background: rgba(122, 52, 70, 0.08) !important;
+
+        > a,
+        > a .coded-mtext,
+        > a .coded-micon i {
+          color: #7a3446 !important;
+        }
+      }
+    }
+  }
+
+  .page-wrapper .card {
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  }
+}
