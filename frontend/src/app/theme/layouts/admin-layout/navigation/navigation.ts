@@ -72,13 +72,13 @@ export const NavigationItems: NavigationItem[] = [
       item('fondos-limite', 'Quitar límite', '/fondos-limite', 'fondos-sin-limite')
     ]),
     area('seguimiento', 'Seguimiento CLC', 'file-search', [
-      item('clc', 'Seguimiento CLC', '/clc', 'clc-index'),
-      item('gasto', 'Ejercicio y control del gasto', '/requisiciones/gasto', 'gasto-index')
+      item('clc', 'Seguimiento CLC', '/clc', 'clc-index')
     ])
   ]),
   group('finanzas', 'Finanzas', [
     area('presupuesto-menu', 'Presupuesto', 'calculator', [
       item('presupuesto', 'Presupuesto', '/presupuesto', 'presupuesto-index'),
+      item('gasto', 'Ejercicio y control del gasto', '/requisiciones/gasto', 'gasto-index'),
       item('modificaciones', 'Modificaciones presupuestales', '/modificaciones', 'modificaciones-index'),
       item('calendario-captura', 'Calendario de captura', '/catalogos/calendario-captura', 'catalogos-calendario-captura-index'),
       item('calendario-modificaciones', 'Calendario de modificaciones', '/catalogos/calendario-modificaciones', 'catalogos-calendario-modificaciones-index')
