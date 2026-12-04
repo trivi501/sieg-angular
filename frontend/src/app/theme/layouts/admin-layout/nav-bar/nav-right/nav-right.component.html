@@ -1,4 +1,41 @@
 <ul class="list-unstyled">
+  <!-- Tema de la interfaz (core/tema.service.ts) -->
+  <li class="pc-h-item" ngbDropdown>
+    <a
+      href="javascript:void(0)"
+      class="pc-head-link dropdown-toggle arrow-none me-0 bg-gray-200"
+      ngbDropdownToggle
+      title="Cambiar tema"
+      aria-label="Cambiar tema"
+    >
+      <i antIcon type="bg-colors" theme="outline"></i>
+    </a>
+    <div class="dropdown-menu-end pc-h-dropdown selector-tema" ngbDropdownMenu>
+      <div class="dropdown-header">
+        <h5 class="m-0">Tema</h5>
+        <small class="text-muted">Se guarda en este navegador.</small>
+      </div>
+      <div class="dropdown-divider mt-0"></div>
+      @for (t of tema.temas; track t.id) {
+        <button
+          type="button"
+          class="dropdown-item opcion-tema"
+          [class.activo]="tema.actual() === t.id"
+          [attr.aria-pressed]="tema.actual() === t.id"
+          (click)="tema.cambiar(t.id)"
+        >
+          <span class="muestra-tema muestra-{{ t.id }}"><i antIcon [type]="t.icono" theme="outline"></i></span>
+          <span class="flex-grow-1 text-start">
+            <span class="d-block fw-semibold">{{ t.nombre }}</span>
+            <small class="text-muted d-block text-wrap">{{ t.descripcion }}</small>
+          </span>
+          @if (tema.actual() === t.id) {
+            <i antIcon type="check" theme="outline" class="marca-tema"></i>
+          }
+        </button>
+      }
+    </div>
+  </li>
   @if (auth.can('tickets-index')) {
     <li class="pc-h-item" ngbDropdown>
       <a href="javascript:void(0)" class="pc-head-link dropdown-toggle arrow-none me-0 bg-gray-200" ngbDropdownToggle title="Notificaciones">

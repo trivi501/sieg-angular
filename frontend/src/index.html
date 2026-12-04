@@ -11,6 +11,16 @@
     <meta name="author" content="Ayuntamiento de Guadalupe, Zacatecas" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="assets/images/logo-guadalupe.png" />
+    <!-- Tema elegido por el usuario (app/core/tema.service.ts), aplicado antes de pintar para que no parpadee. -->
+    <script>
+      try {
+        var t = localStorage.getItem('sieg_tema');
+        if (t) {
+          document.documentElement.setAttribute('data-sieg-tema', t);
+          if (t === 'oscuro') document.documentElement.setAttribute('data-bs-theme', 'dark');
+        }
+      } catch (e) {}
+    </script>
     <!-- font style -->
     <link
       rel="stylesheet"

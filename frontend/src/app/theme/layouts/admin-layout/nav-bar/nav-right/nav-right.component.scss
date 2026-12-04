@@ -12,3 +12,60 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+// Selector de tema
+.selector-tema {
+  width: 320px;
+  padding-bottom: 6px;
+}
+
+.opcion-tema {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  white-space: normal;
+
+  &.activo {
+    background: rgba(var(--bs-primary-rgb), 0.08);
+  }
+}
+
+.muestra-tema {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.muestra-institucional {
+  background: #7a3446;
+  color: #fff;
+}
+.muestra-oscuro {
+  background: #1c1f26;
+  color: #e08aa1;
+}
+.muestra-contraste {
+  background: #fff;
+  color: #000;
+  border: 2px solid #000;
+}
+.muestra-lectura {
+  background: #f6f0e7;
+  color: #6b4f2a;
+}
+.muestra-daltonismo {
+  background: linear-gradient(135deg, #0072b2 50%, #e69f00 50%);
+  color: #fff;
+}
+
+.marca-tema {
+  color: var(--bs-primary);
+  font-size: 16px;
+}

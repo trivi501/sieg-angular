@@ -40,6 +40,9 @@ File: style.css
 // Diseño común de las pantallas de SIEG (encabezados, tarjetas, filtros, tablas y estados).
 @import 'scss/sieg.scss';
 
+// Temas que elige cada usuario (oscuro, alto contraste, lectura cómoda, daltonismo): app/core/tema.service.ts.
+@import 'scss/temas.scss';
+
 // Estados de la requisición: un color por estado, en el orden del trámite (claseEstado en requisiciones.service.ts).
 .estado-req {
   color: #fff;

@@ -1,0 +1,554 @@
+// Temas de la interfaz (app/core/tema.service.ts). Se eligen con el botón de la barra superior y se aplican en
+// <html data-sieg-tema="…">. "institucional" es el diseño base: no lleva reglas aquí.
+
+// =====================================================================================================================
+// Oscuro: para poca luz o muchas horas frente a la pantalla.
+// =====================================================================================================================
+$o-fondo: #14161b;
+$o-superficie: #1c1f26;
+$o-superficie-2: #242833;
+$o-borde: #313643;
+$o-texto: #dde0e6;
+$o-texto-suave: #9ea5b1;
+$o-titulo: #f1f2f5;
+$o-acento: #e08aa1;
+
+[data-sieg-tema='oscuro'] {
+  color-scheme: dark;
+
+  --bs-body-bg: #{$o-fondo};
+  --bs-body-bg-rgb: #{to-rgb($o-fondo)};
+  --bs-body-color: #{$o-texto};
+  --bs-body-color-rgb: #{to-rgb($o-texto)};
+  --bs-emphasis-color: #{$o-titulo};
+  --bs-secondary-color: #{$o-texto-suave};
+  --bs-secondary-bg: #{$o-superficie-2};
+  --bs-tertiary-bg: #{$o-superficie};
+  --bs-border-color: #{$o-borde};
+  --bs-link-color: #{$o-acento};
+  --bs-link-color-rgb: #{to-rgb($o-acento)};
+  --bs-link-hover-color: #{lighten($o-acento, 8%)};
+  --bs-primary-rgb: #{to-rgb($o-acento)};
+  --bs-blue: #{$o-acento};
+
+  --pc-heading-color: #{$o-titulo};
+  --pc-active-background: #{$o-superficie-2};
+  --pc-sidebar-background: #{$o-superficie};
+  --pc-sidebar-color: #{$o-texto};
+  --pc-sidebar-color-rgb: #{to-rgb($o-texto)};
+  --pc-sidebar-caption-color: #{$o-texto-suave};
+  --pc-header-background: #{$o-superficie};
+  --pc-header-color: #{$o-texto};
+  --pc-header-shadow: 0 1px 0 #{$o-borde};
+
+  body,
+  .pc-container {
+    background: $o-fondo;
+    color: $o-texto;
+  }
+
+  // Menú lateral: el tema base fija el color de los enlaces.
+  .pc-sidebar {
+    .nav-link,
+    .coded-mtext,
+    .coded-micon,
+    .coded-submenu a {
+      color: $o-texto;
+    }
+
+    .coded-menu-caption label {
+      color: $o-texto-suave;
+    }
+
+    li.active > .nav-link,
+    li.active > a,
+    .nav-link:hover {
+      color: $o-acento;
+    }
+  }
+
+  .pc-header .pc-head-link {
+    color: $o-texto;
+  }
+
+  .table a:not(.btn),
+  .card a:not(.btn):not(.dropdown-item) {
+    color: $o-acento;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .h5,
+  .sieg-titulo,
+  .text-dark,
+  .text-body {
+    color: $o-titulo !important;
+  }
+
+  .pc-sidebar,
+  .pc-header {
+    border-color: $o-borde !important;
+  }
+
+  // El logo tiene letras guinda: se le pone un fondo claro para que se lea.
+  .pc-sidebar .m-header .b-brand img {
+    background: #fff;
+    border-radius: 10px;
+    padding: 6px 10px;
+  }
+
+  .card,
+  .dropdown-menu,
+  .modal-content,
+  .list-group-item,
+  .popover,
+  .ts-dropdown {
+    background-color: $o-superficie;
+    color: $o-texto;
+    border-color: $o-borde;
+  }
+
+  .page-wrapper .card > .card-header,
+  .page-wrapper .card > .card-footer,
+  .sieg-filtros,
+  .bg-light,
+  .table-light,
+  .list-group-item-action:hover,
+  .dropdown-item:hover,
+  .dropdown-item:focus {
+    background-color: $o-superficie-2 !important;
+    color: $o-texto;
+    border-color: $o-borde !important;
+  }
+
+  .form-control,
+  .form-select,
+  .input-group-text,
+  .ts-control,
+  .ts-wrapper .ts-control input {
+    background-color: $o-fondo;
+    color: $o-texto;
+    border-color: $o-borde;
+
+    &::placeholder {
+      color: $o-texto-suave;
+    }
+  }
+
+  .form-control:disabled,
+  .form-select:disabled,
+  .form-control[readonly] {
+    background-color: $o-superficie-2;
+  }
+
+  .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #{$o-texto};
+    --bs-table-striped-color: #{$o-texto};
+    --bs-table-hover-color: #{$o-texto};
+    --bs-table-border-color: #{$o-borde};
+    color: $o-texto;
+
+    > thead th,
+    > :not(caption) > * > th {
+      background-color: $o-superficie-2 !important;
+      color: $o-texto-suave;
+      border-color: $o-borde;
+    }
+
+    > :not(caption) > * > * {
+      border-color: $o-borde;
+    }
+  }
+
+  .table-hover > tbody > tr:hover > * {
+    background-color: rgba(255, 255, 255, 0.04) !important;
+  }
+
+  .sieg-encabezado {
+    border-color: $o-borde;
+  }
+
+  .sieg-migas .breadcrumb-item,
+  .sieg-migas .breadcrumb-item a,
+  .sieg-volver {
+    color: $o-texto-suave;
+  }
+
+  .sieg-migas .breadcrumb-item.active {
+    color: $o-texto;
+  }
+
+  .btn-outline-secondary {
+    color: $o-texto;
+    border-color: $o-borde;
+
+    &:hover {
+      background: $o-superficie-2;
+      color: $o-titulo;
+    }
+  }
+
+  .btn-outline-primary {
+    color: $o-acento;
+    border-color: $o-acento;
+  }
+
+  .alert {
+    border-color: $o-borde;
+  }
+
+  .pc-footer {
+    color: $o-texto-suave;
+  }
+
+  .bg-gray-200 {
+    background-color: $o-superficie-2 !important;
+  }
+}
+
+// =====================================================================================================================
+// Alto contraste: texto negro sobre blanco, bordes y foco muy marcados, enlaces subrayados (baja visión).
+// =====================================================================================================================
+$c-texto: #000;
+$c-primario: #5a1426;
+
+[data-sieg-tema='contraste'] {
+  --bs-body-bg: #fff;
+  --bs-body-color: #{$c-texto};
+  --bs-body-color-rgb: 0, 0, 0;
+  --bs-secondary-color: #1f1f1f;
+  --bs-border-color: #000;
+  --bs-link-color: #{$c-primario};
+  --bs-link-color-rgb: #{to-rgb($c-primario)};
+  --bs-primary-rgb: #{to-rgb($c-primario)};
+  --bs-blue: #{$c-primario};
+  --pc-heading-color: #000;
+  --pc-sidebar-color: #000;
+  --pc-sidebar-color-rgb: 0, 0, 0;
+  --pc-sidebar-caption-color: #000;
+  --pc-header-color: #000;
+  --pc-header-shadow: 0 2px 0 #000;
+
+  body,
+  .pc-container {
+    background: #fff;
+    color: $c-texto;
+  }
+
+  .pc-sidebar a,
+  .pc-sidebar .nav-link,
+  .pc-sidebar .coded-mtext,
+  .pc-sidebar .coded-micon,
+  .pc-sidebar .coded-menu-caption label,
+  .pc-header .pc-head-link {
+    color: #000 !important;
+    opacity: 1;
+  }
+
+  .text-muted,
+  .text-secondary,
+  .sieg-encabezado-texto > p,
+  .sieg-migas .breadcrumb-item,
+  .sieg-migas .breadcrumb-item a,
+  .sieg-volver,
+  .form-label {
+    color: #1f1f1f !important;
+  }
+
+  a:not(.btn):not(.nav-link):not(.dropdown-item):not(.pc-head-link):not(.b-brand) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .pc-sidebar {
+    border-right: 2px solid #000;
+  }
+
+  .pc-sidebar .coded-inner-navbar li.active > a,
+  .pc-sidebar .coded-inner-navbar li > a:hover {
+    font-weight: 700;
+    text-decoration: underline;
+  }
+
+  .page-wrapper .card,
+  .sieg-filtros,
+  .dropdown-menu,
+  .modal-content {
+    border: 2px solid #000 !important;
+    box-shadow: none !important;
+  }
+
+  .page-wrapper .card > .card-header,
+  .page-wrapper .card > .card-footer {
+    background: #fff;
+    border-color: #000 !important;
+    color: #000;
+  }
+
+  .sieg-filtros {
+    background: #fff;
+  }
+
+  .sieg-encabezado {
+    border-bottom: 2px solid #000;
+  }
+
+  .form-control,
+  .form-select,
+  .ts-control {
+    border: 2px solid #000 !important;
+    color: #000;
+
+    &::placeholder {
+      color: #444;
+    }
+  }
+
+  .table {
+    --bs-table-border-color: #000;
+    color: #000;
+
+    > thead th {
+      background: #fff !important;
+      color: #000;
+      border-bottom: 2px solid #000;
+    }
+
+    > :not(caption) > * > * {
+      border-color: #000;
+    }
+  }
+
+  .badge {
+    border: 1px solid #000;
+    font-weight: 700;
+  }
+
+  .btn {
+    border-width: 2px;
+    font-weight: 600;
+  }
+
+  .btn-outline-secondary {
+    color: #000;
+    border-color: #000;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  .btn:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  .form-control:focus,
+  .form-select:focus {
+    outline: 3px solid #000 !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #ffd400 !important;
+  }
+}
+
+// =====================================================================================================================
+// Lectura cómoda: letra más grande, más espacio y fondo cálido (personas que leen mucho o con vista cansada).
+// =====================================================================================================================
+[data-sieg-tema='lectura'] {
+  --bs-body-bg: #fbf8f3;
+  --bs-body-font-size: 15.5px;
+
+  .pc-container {
+    background: #fbf8f3;
+  }
+
+  body {
+    background: #fbf8f3;
+    font-size: 15.5px;
+    line-height: 1.65;
+  }
+
+  .page-wrapper .card {
+    background: #fffdf9;
+  }
+
+  .sieg-filtros,
+  .page-wrapper .card > .card-header,
+  .page-wrapper .card > .card-footer,
+  .page-wrapper .table > thead th {
+    background-color: #f6f0e7 !important;
+  }
+
+  .sieg-titulo {
+    font-size: 1.55rem;
+  }
+
+  .sieg-encabezado-texto > p,
+  .sieg-migas .breadcrumb {
+    font-size: 15px;
+  }
+
+  .page-wrapper .table {
+    font-size: 15px;
+
+    > thead th {
+      font-size: 13px;
+    }
+
+    > :not(caption) > * > * {
+      padding-top: 0.8rem;
+      padding-bottom: 0.8rem;
+    }
+  }
+
+  .form-control,
+  .form-select,
+  .ts-control,
+  .form-label {
+    font-size: 15px !important;
+  }
+
+  .btn:not(.btn-sm):not(.btn-close) {
+    font-size: 14.5px !important;
+  }
+
+  .btn-accion:not(.btn-sm),
+  .btn-accion.con-nombre {
+    height: 38px;
+  }
+
+  .btn-accion.btn-sm:not(.con-nombre) {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+
+  .badge {
+    font-size: 13px;
+  }
+
+  .pc-sidebar .coded-inner-navbar {
+    font-size: 15px;
+
+    li > a {
+      padding-top: 11px;
+      padding-bottom: 11px;
+    }
+  }
+
+  .small,
+  small {
+    font-size: 0.92em;
+  }
+}
+
+// =====================================================================================================================
+// Daltonismo: paleta Okabe-Ito (azul, naranja, amarillo, celeste); los estados no dependen de rojo contra verde.
+// =====================================================================================================================
+$d-azul: #0072b2;
+$d-naranja: #d55e00;
+$d-amarillo: #e69f00;
+$d-celeste: #56b4e9;
+$d-morado: #cc79a7;
+$d-verdeazul: #009e73;
+
+[data-sieg-tema='daltonismo'] {
+  --bs-success: #{$d-azul};
+  --bs-success-rgb: #{to-rgb($d-azul)};
+  --bs-danger: #{$d-naranja};
+  --bs-danger-rgb: #{to-rgb($d-naranja)};
+  --bs-warning: #{$d-amarillo};
+  --bs-warning-rgb: #{to-rgb($d-amarillo)};
+  --bs-info: #{$d-celeste};
+  --bs-info-rgb: #{to-rgb($d-celeste)};
+
+  .text-success {
+    color: $d-azul !important;
+  }
+
+  .text-danger {
+    color: $d-naranja !important;
+  }
+
+  .text-warning {
+    color: darken($d-amarillo, 12%) !important;
+  }
+
+  .bg-success,
+  .btn-success {
+    background-color: $d-azul !important;
+    border-color: $d-azul !important;
+    color: #fff !important;
+  }
+
+  .bg-danger,
+  .btn-danger {
+    background-color: $d-naranja !important;
+    border-color: $d-naranja !important;
+    color: #fff !important;
+  }
+
+  .bg-warning {
+    background-color: $d-amarillo !important;
+    color: #000 !important;
+  }
+
+  .btn-outline-success {
+    color: $d-azul;
+    border-color: $d-azul;
+  }
+
+  .btn-outline-danger {
+    color: $d-naranja;
+    border-color: $d-naranja;
+  }
+
+  .bg-light-success {
+    background-color: rgba($d-azul, 0.12) !important;
+  }
+
+  .bg-light-danger {
+    background-color: rgba($d-naranja, 0.12) !important;
+  }
+
+  .bg-light-warning {
+    background-color: rgba($d-amarillo, 0.16) !important;
+  }
+
+  .alert-success {
+    background: rgba($d-azul, 0.1);
+    border-color: rgba($d-azul, 0.4);
+    color: darken($d-azul, 15%);
+  }
+
+  .alert-danger {
+    background: rgba($d-naranja, 0.1);
+    border-color: rgba($d-naranja, 0.4);
+    color: darken($d-naranja, 18%);
+  }
+
+  .is-invalid,
+  .form-control.is-invalid {
+    border-color: $d-naranja !important;
+  }
+
+  .invalid-feedback {
+    color: $d-naranja;
+  }
+
+  // Estados de la requisición, en el orden del trámite (styles.scss).
+  .estado-req-1 { background-color: #8c8c8c; }
+  .estado-req-2 { background-color: $d-celeste; color: #000; }
+  .estado-req-3 { background-color: $d-azul; }
+  .estado-req-4 { background-color: $d-amarillo; color: #000; }
+  .estado-req-5 { background-color: $d-morado; }
+  .estado-req-6 { background-color: #7a5195; }
+  .estado-req-7 { background-color: #005a8c; }
+  .estado-req-8 { background-color: #3b4cc0; }
+  .estado-req-9 { background-color: #a6761d; }
+  .estado-req-10 { background-color: $d-verdeazul; }
+  .estado-req-11 { background-color: #00446e; }
+  .estado-req-12 { background-color: $d-naranja; }
+}

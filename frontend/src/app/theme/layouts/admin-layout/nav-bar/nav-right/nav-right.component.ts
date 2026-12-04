@@ -7,10 +7,21 @@ import { Router, RouterModule } from '@angular/router';
 import { SharedModule } from 'src/app/theme/shared/shared.module';
 import { AuthService } from 'src/app/core/auth/auth.service';
 import { Notificacion, TicketsService } from 'src/app/pages/tickets/tickets.service';
+import { TemaService } from 'src/app/core/tema.service';
 
 // icon
 import { IconService } from '@ant-design/icons-angular';
-import { BellOutline, LogoutOutline, UserOutline } from '@ant-design/icons-angular/icons';
+import {
+  BankOutline,
+  BellOutline,
+  BgColorsOutline,
+  CheckOutline,
+  EyeOutline,
+  FontSizeOutline,
+  LogoutOutline,
+  MoonOutline,
+  UserOutline
+} from '@ant-design/icons-angular/icons';
 
 /** Cada cuánto se consultan las notificaciones (tickets de soporte). */
 const CADA_MS = 60_000;
@@ -26,6 +37,7 @@ export class NavRightComponent {
   private tickets = inject(TicketsService);
   private router = inject(Router);
   protected auth = inject(AuthService);
+  protected tema = inject(TemaService);
 
   // public props
   styleSelectorToggle = input<boolean>();
@@ -35,7 +47,9 @@ export class NavRightComponent {
 
   // constructor
   constructor() {
-    this.iconService.addIcon(...[LogoutOutline, UserOutline, BellOutline]);
+    this.iconService.addIcon(
+      ...[LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, CheckOutline]
+    );
 
     if (this.auth.can('tickets-index')) {
       this.consultar();
