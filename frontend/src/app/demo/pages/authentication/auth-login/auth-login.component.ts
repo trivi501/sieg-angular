@@ -6,10 +6,21 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 import { AuthService } from 'src/app/core/auth/auth.service';
 import { erroresDe } from 'src/app/core/api';
+import { IconDirective, IconService } from '@ant-design/icons-angular';
+import {
+  ArrowRightOutline,
+  BankOutline,
+  EyeInvisibleOutline,
+  EyeOutline,
+  FileSearchOutline,
+  FileTextOutline,
+  LockOutline,
+  MailOutline
+} from '@ant-design/icons-angular/icons';
 
 @Component({
   selector: 'app-auth-login',
-  imports: [RouterModule, ReactiveFormsModule],
+  imports: [RouterModule, ReactiveFormsModule, IconDirective],
   templateUrl: './auth-login.component.html',
   styleUrl: './auth-login.component.scss'
 })
@@ -24,9 +35,15 @@ export class AuthLoginComponent {
   });
 
   enviando = signal(false);
+  /** Muestra la contraseña en claro mientras se escribe. */
+  verContrasena = signal(false);
   error = signal('');
   /** Por qué se cerró la sesión (inactividad o token vencido), para avisarlo. */
   readonly motivo = this.route.snapshot.queryParamMap.get('motivo');
+
+  constructor() {
+    inject(IconService).addIcon(ArrowRightOutline, BankOutline, EyeInvisibleOutline, EyeOutline, FileSearchOutline, FileTextOutline, LockOutline, MailOutline);
+  }
 
   entrar(): void {
     if (this.form.invalid) {
