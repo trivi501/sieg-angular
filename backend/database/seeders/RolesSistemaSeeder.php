@@ -23,6 +23,7 @@ class RolesSistemaSeeder extends Seeder
         'Área solicitante' => [
             'servicios-index', 'servicios-create', 'fondos-index', 'fondos-create', 'viaticos-index', 'viaticos-create',
             'combustible-index', 'combustible-create', 'contratos-index', 'contratos-create',
+            'vehiculos-solicitar', // solicita al taller la reparación de los vehículos que tiene en resguardo
         ],
         // Valida trámites y bitácoras, autoriza contratos y consulta el padrón.
         'Recursos Materiales' => [
@@ -31,6 +32,11 @@ class RolesSistemaSeeder extends Seeder
         ],
         // Unidad de combustibles: sube XML y Excel del proveedor (todas las secretarías); puede llenar bitácoras.
         'Control de combustible' => ['combustible-index', 'combustible-cargar', 'combustible-create'],
+        // Solo taller vehicular (expediente completo con su bitácora y la requisición de la reparación) y bitácoras de combustible.
+        'Taller y bitácoras' => [
+            'vehiculos-mantenimiento', 'vehiculos-expediente-ver', 'catalogos-vehiculos-index',
+            'requisiciones-index', 'requisiciones-create', 'combustible-index', 'combustible-create',
+        ],
         // Padrón de proveedores y contratistas: expediente, cédulas, suspensión.
         'Órgano Interno de Control' => ['padron-index', 'padron-gestionar'],
         // Mesa de control de pagos, conciliación, reportes y cuentas bancarias del Ayuntamiento.
