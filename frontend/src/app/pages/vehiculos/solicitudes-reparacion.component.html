@@ -1,7 +1,7 @@
 <div class="sieg-encabezado">
   <div class="sieg-encabezado-texto">
     <h4 class="sieg-titulo">Solicitudes de reparación</h4>
-    <p>Solicita al taller la reparación o el mantenimiento de los vehículos que tiene en resguardo tu área y revisa en qué va cada una.</p>
+    <p>Solicita al taller la reparación o el mantenimiento de los vehículos que tiene en resguardo tu área y revisa en qué va cada una. Clic derecho en una solicitud para ver sus opciones.</p>
   </div>
   <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="nueva()" appAccion="Solicitar reparación" icono="plus"></button>
 </div>
@@ -51,7 +51,7 @@
         </thead>
         <tbody>
           @for (s of datos()?.data ?? []; track s.id) {
-            <tr>
+            <tr class="fila-menu" (contextmenu)="abrirMenu($event, s)" [class.table-active]="menu()?.s?.id === s.id">
               <td class="text-nowrap">
                 <span class="fw-semibold">{{ s.folio_ucymv }}</span>
                 <small class="d-block text-muted">{{ s.folio }}</small>
@@ -95,6 +95,20 @@
     }
   </div>
 </div>
+
+@if (menu(); as m) {
+  <div class="dropdown-menu show shadow menu-contextual" [style.left.px]="m.x" [style.top.px]="m.y" (click)="$event.stopPropagation()" role="menu">
+    <h6 class="dropdown-header">{{ m.s.folio_ucymv ?? m.s.folio }} · {{ m.s.estado_texto }}</h6>
+    @for (o of m.opciones; track o.texto; let i = $index) {
+      @if (i > 0 && m.opciones[i - 1].grupo !== o.grupo) {
+        <div class="dropdown-divider"></div>
+      }
+      <button type="button" class="dropdown-item d-flex align-items-center gap-2" [class.text-danger]="o.peligro" (click)="elegir(o)" role="menuitem">
+        <i antIcon [type]="o.icono" theme="outline"></i>{{ o.texto }}
+      </button>
+    }
+  </div>
+}
 
 <ng-template #capturaTpl let-modal>
   <div class="modal-header">

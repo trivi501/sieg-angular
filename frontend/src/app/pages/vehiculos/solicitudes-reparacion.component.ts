@@ -1,15 +1,16 @@
-import { Component, TemplateRef, inject, signal, viewChild } from '@angular/core';
+import { Component, HostListener, TemplateRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, KeyValuePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { IconDirective, IconService } from '@ant-design/icons-angular';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 
 import { environment } from 'src/environments/environment';
 import { Paginado, erroresDe } from 'src/app/core/api';
 import { money } from 'src/app/core/formato';
 import { PaginacionComponent } from '../admin/paginacion.component';
-import { AccionComponent } from 'src/app/shared/accion.component';
+import { AccionComponent, ICONOS_ACCION } from 'src/app/shared/accion.component';
 import { DialogoService } from 'src/app/shared/dialogo.service';
 import { abrirBlob } from '../requisiciones/requisiciones.service';
 
@@ -58,6 +59,15 @@ interface Captura {
   enlace_administrativo: string;
 }
 
+/** Opción del menú contextual; "grupo" separa las secciones. */
+interface Opcion {
+  texto: string;
+  icono: string;
+  grupo: 'ver' | 'documentos' | 'solicitud';
+  peligro?: boolean;
+  hacer: () => void;
+}
+
 const CLASES: Record<Solicitud['estado'], string> = {
   solicitado: 'bg-light-warning text-warning',
   en_taller: 'bg-light-primary text-primary',
@@ -71,11 +81,22 @@ const CLASES: Record<Solicitud['estado'], string> = {
  */
 @Component({
   selector: 'app-solicitudes-reparacion',
-  imports: [FormsModule, RouterLink, DatePipe, KeyValuePipe, PaginacionComponent, AccionComponent],
+  imports: [FormsModule, RouterLink, DatePipe, KeyValuePipe, PaginacionComponent, AccionComponent, IconDirective],
   templateUrl: './solicitudes-reparacion.component.html',
   styles: `
     td,
     th {
+      font-size: 13px;
+    }
+    .fila-menu {
+      cursor: context-menu;
+    }
+    .menu-contextual {
+      position: fixed;
+      z-index: 1080;
+      min-width: 240px;
+      max-height: 80vh;
+      overflow-y: auto;
       font-size: 13px;
     }
   `
@@ -84,6 +105,7 @@ export class SolicitudesReparacionComponent {
   private http = inject(HttpClient);
   private modal = inject(NgbModal);
   private dialogo = inject(DialogoService);
+  private router = inject(Router);
   private api = `${environment.apiUrl}/vehiculos/solicitudes`;
   private tplCaptura = viewChild.required<TemplateRef<unknown>>('capturaTpl');
 
@@ -103,8 +125,57 @@ export class SolicitudesReparacionComponent {
   editando = signal<Solicitud | null>(null);
   captura: Captura = this.vacia();
 
+  /** Menú contextual (clic derecho) de una fila. */
+  menu = signal<{ s: Solicitud; x: number; y: number; opciones: Opcion[] } | null>(null);
+
   constructor() {
+    inject(IconService).addIcon(...ICONOS_ACCION);
     this.cargar(1);
+  }
+
+  abrirMenu(evento: MouseEvent, s: Solicitud): void {
+    evento.preventDefault();
+    // Que no se salga de la pantalla.
+    const x = Math.min(evento.clientX, window.innerWidth - 260);
+    const opciones = this.opciones(s);
+    const y = Math.max(8, Math.min(evento.clientY, window.innerHeight - 70 - 50 * opciones.length));
+    this.menu.set({ s, x, y, opciones });
+  }
+
+  @HostListener('document:click')
+  @HostListener('document:keydown.escape')
+  @HostListener('window:scroll')
+  @HostListener('window:resize')
+  cerrarMenu(): void {
+    this.menu.set(null);
+  }
+
+  elegir(o: Opcion): void {
+    this.cerrarMenu();
+    o.hacer();
+  }
+
+  /** Lo que el área puede hacer con la solicitud según su estado. */
+  private opciones(s: Solicitud): Opcion[] {
+    const expediente = ['/vehiculos/mantenimientos', s.id, 'expediente'];
+    const vigente = s.estado !== 'cancelado';
+    const recibida = s.estado === 'en_taller' || s.estado === 'entregado';
+    const op: Opcion[] = [];
+    const agregar = (cond: boolean, texto: string, icono: string, grupo: Opcion['grupo'], hacer: () => void, peligro = false) => {
+      if (cond) op.push({ texto, icono, grupo, hacer, peligro });
+    };
+
+    agregar(vigente, 'Ver expediente', 'eye', 'ver', () => this.router.navigate(expediente));
+    agregar(vigente, 'Abrir en otra pestaña', 'export', 'ver', () => window.open(expediente.join('/'), '_blank'));
+
+    agregar(true, 'Imprimir solicitud', 'printer', 'documentos', () => this.imprimir(s));
+    agregar(s.diagnosticado, 'Imprimir hoja de diagnóstico', 'file-pdf', 'documentos', () => this.imprimir(s, 'diagnostico'));
+    agregar(recibida, 'Imprimir bitácora del vehículo', 'file-pdf', 'documentos', () => this.imprimir(s, 'bitacora'));
+    agregar(recibida, 'Imprimir expediente completo', 'file-done', 'documentos', () => this.imprimir(s, 'completo'));
+
+    agregar(s.estado === 'solicitado', 'Corregir solicitud', 'edit', 'solicitud', () => this.corregir(s));
+    agregar(s.estado === 'solicitado', 'Cancelar solicitud', 'stop', 'solicitud', () => this.cancelar(s), true);
+    return op;
   }
 
   private vacia(): Captura {
@@ -191,9 +262,12 @@ export class SolicitudesReparacionComponent {
     });
   }
 
-  imprimir(s: Solicitud): void {
+  imprimir(s: Solicitud, formato: 'solicitud' | 'diagnostico' | 'bitacora' | 'completo' = 'solicitud'): void {
     this.http
-      .get(`${environment.apiUrl}/vehiculos/mantenimientos/${s.id}/expediente/pdf/solicitud`, { responseType: 'blob' })
-      .subscribe((b) => abrirBlob(b, `solicitud-${s.folio}.pdf`));
+      .get(`${environment.apiUrl}/vehiculos/mantenimientos/${s.id}/expediente/pdf/${formato}`, { responseType: 'blob' })
+      .subscribe({
+        next: (b) => abrirBlob(b, `${formato}-${s.folio}.pdf`),
+        error: () => this.mensaje.set({ tipo: 'danger', texto: `No se pudo obtener el PDF de ${s.folio}.` })
+      });
   }
 }
