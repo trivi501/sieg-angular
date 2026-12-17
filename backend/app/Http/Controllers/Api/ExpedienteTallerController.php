@@ -36,6 +36,7 @@ class ExpedienteTallerController extends Controller
 
     public function show(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
     {
+        $this->autorizarConsulta($request, $mantenimiento);
         $this->cargar($mantenimiento);
         $m = $mantenimiento;
         $v = $m->vehiculo;
@@ -45,6 +46,7 @@ class ExpedienteTallerController extends Controller
 
         $pasos = [
             'solicitud' => $m->ucymv_folio !== null,
+            'recibido' => $m->fecha_recepcion !== null,
             'diagnostico' => filled($m->diagnostico),
             'cotizaciones' => $m->cotizaciones->isNotEmpty(),
             'requisicion' => $req !== null && $req->cancelada_at === null,
@@ -60,6 +62,7 @@ class ExpedienteTallerController extends Controller
             'folio_ucymv' => $m->folioUcymv(),
             'estado' => $m->estado,
             'estado_texto' => VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado,
+            'fecha_solicitud' => $m->fecha_solicitud?->toDateString(),
             'fecha_recepcion' => $m->fecha_recepcion?->toDateString(),
             'fecha_entrega' => $m->fecha_entrega?->toDateString(),
             'kilometraje' => $m->kilometraje,
@@ -121,7 +124,9 @@ class ExpedienteTallerController extends Controller
             'requiere_acta' => $requiereActa,
             'pasos' => $pasos,
             'formatos' => self::FORMATOS,
-            'puede_editar' => $request->user()->can('vehiculos-mantenimiento'),
+            // Captura el taller; el área solo consulta. Uno cancelado ya no se toca.
+            'puede_editar' => $request->user()->can('vehiculos-mantenimiento') && $m->estado !== 'cancelado',
+            'puede_recibir' => $request->user()->can('vehiculos-mantenimiento') && $m->estado === 'solicitado',
             'puede_requisicion' => $request->user()->can('requisiciones-create'),
         ]);
     }
@@ -139,7 +144,7 @@ class ExpedienteTallerController extends Controller
 
         DB::transaction(function () use ($mantenimiento, $datos) {
             if ($mantenimiento->ucymv_folio === null) {
-                $año = (int) $mantenimiento->fecha_recepcion->format('Y');
+                $año = (int) ($mantenimiento->fecha_solicitud ?? $mantenimiento->fecha_recepcion ?? now())->format('Y');
                 $datos['ucymv_año'] = $año;
                 $datos['ucymv_folio'] = (VehiculoMantenimiento::where('ucymv_año', $año)->lockForUpdate()->max('ucymv_folio') ?? 0) + 1;
             }
@@ -152,6 +157,7 @@ class ExpedienteTallerController extends Controller
     /** 2. Diagnóstico de la unidad. */
     public function guardarDiagnostico(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
     {
+        abort_if($mantenimiento->fecha_recepcion === null, 422, 'Primero recibe el vehículo en el taller: el diagnóstico se hace cuando llega.');
         $datos = $request->validate([
             'fecha' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_recepcion->toDateString(),
             'diagnostico' => 'required|string|min:5|max:3000',
@@ -265,16 +271,18 @@ class ExpedienteTallerController extends Controller
         return response()->json(['message' => 'Cotización eliminada.']);
     }
 
-    public function archivoCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion)
+    public function archivoCotizacion(Request $request, VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion)
     {
+        $this->autorizarConsulta($request, $mantenimiento);
         abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id && Storage::disk('local')->exists($cotizacion->archivo_path), 404);
 
         return Storage::disk('local')->response($cotizacion->archivo_path, $cotizacion->archivo_nombre);
     }
 
     /** PDF de un formato del expediente, idéntico al formato en papel del taller. */
-    public function pdf(VehiculoMantenimiento $mantenimiento, string $formato)
+    public function pdf(Request $request, VehiculoMantenimiento $mantenimiento, string $formato)
     {
+        $this->autorizarConsulta($request, $mantenimiento);
         abort_unless(array_key_exists($formato, self::FORMATOS), 404);
         $this->cargar($mantenimiento);
         $nombre = str_replace('/', '-', $mantenimiento->folio_completo);
@@ -298,14 +306,14 @@ class ExpedienteTallerController extends Controller
         $papel = 'portrait';
 
         if ($formato === 'solicitud' || $formato === 'diagnostico') {
-            $datos['vobo'] = Firmante::vigente('taller_vehicular', 'vobo', null, $m->diagnostico_fecha ?? $m->fecha_recepcion);
+            $datos['vobo'] = Firmante::vigente('taller_vehicular', 'vobo', null, $m->diagnostico_fecha ?? $m->fecha_recepcion ?? $m->fecha_solicitud);
             $datos['autoriza'] = $m->autoriza ?? Firmante::titular('taller_vehicular', $m->id_cat_egreso_unidad_administrativa, $m->fecha_recepcion)['nombre'];
         }
         if ($formato === 'bitacora') {
             // Bitácora del vehículo: todos sus expedientes, del más antiguo al más reciente.
-            $datos['filas'] = VehiculoMantenimiento::where('vehiculo_id', $m->vehiculo_id)
+            $datos['filas'] = VehiculoMantenimiento::where('vehiculo_id', $m->vehiculo_id)->where('estado', '!=', 'cancelado')
                 ->with(['requisicion.ordenCompra.proveedor', 'requisicion.tbEgresoRequisicionDetalles'])
-                ->orderBy('fecha_recepcion')->orderBy('id')->get();
+                ->orderBy('fecha_solicitud')->orderBy('id')->get();
             $datos['vobo'] = Firmante::vigente('taller_vehicular', 'vobo');
             $datos['titular'] = Firmante::titular('taller_vehicular', $m->vehiculo?->id_cat_egreso_unidad_administrativa ?? $m->id_cat_egreso_unidad_administrativa);
             $papel = 'landscape';
@@ -423,6 +431,13 @@ class ExpedienteTallerController extends Controller
                 'presentacion' => $capturados[$i]['presentacion'] ?? null,
                 'garantia' => $capturados[$i]['garantia'] ?? null,
             ])->all();
+    }
+
+    /** El área (vehiculos-solicitar) solo consulta los expedientes de los vehículos de su secretaría o dirección. */
+    private function autorizarConsulta(Request $request, VehiculoMantenimiento $m): void
+    {
+        $unidades = VehiculoMantenimiento::unidadesVisibles($request->user());
+        abort_unless($unidades === null || in_array($m->id_cat_egreso_unidad_administrativa, $unidades, false), 403, 'Ese expediente es de otra área.');
     }
 
     private function cargar(VehiculoMantenimiento $m): void

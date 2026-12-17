@@ -33,7 +33,21 @@ interface Mantenimiento {
   requisicion_cancelada: boolean;
 }
 
+interface PorRecibir {
+  id: number;
+  folio: string;
+  folio_ucymv: string | null;
+  vehiculo: string;
+  secretaria: string | null;
+  fecha_solicitud: string | null;
+  kilometraje: number | null;
+  tipo: string;
+  descripcion: string | null;
+  solicitante: string | null;
+}
+
 interface Respuesta extends Paginado<Mantenimiento> {
+  porRecibir: PorRecibir[];
   vehiculos: { id: number; texto: string; secretaria: string | null; area: string | null }[];
   noDisponibles: { texto: string; motivo: string }[];
   tipos: Record<string, string>;
@@ -62,6 +76,7 @@ export class MantenimientosComponent {
 
   private tplRecibir = viewChild.required<TemplateRef<unknown>>('recibirTpl');
   private tplEntregar = viewChild.required<TemplateRef<unknown>>('entregarTpl');
+  private tplRecibirSolicitud = viewChild.required<TemplateRef<unknown>>('recibirSolicitudTpl');
 
   readonly hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   readonly sinOrden = () => 0;
@@ -76,6 +91,10 @@ export class MantenimientosComponent {
   // Entrega
   entregando = signal<Mantenimiento | null>(null);
   entrega = { fecha_entrega: '', recibe_entrega: '', observaciones_entrega: '' };
+
+  // Recepción de una solicitud del área
+  recibiendo = signal<PorRecibir | null>(null);
+  llegada: { fecha_recepcion: string; kilometraje: number | null; entrega: string } = { fecha_recepcion: '', kilometraje: null, entrega: '' };
 
   errores = signal<Record<string, string>>({});
   ocupado = signal(false);
@@ -114,6 +133,17 @@ export class MantenimientosComponent {
     this.entrega = { fecha_entrega: this.hoy, recibe_entrega: '', observaciones_entrega: '' };
     this.errores.set({});
     this.modal.open(this.tplEntregar());
+  }
+
+  abrirRecibirSolicitud(s: PorRecibir): void {
+    this.recibiendo.set(s);
+    this.llegada = { fecha_recepcion: this.hoy, kilometraje: s.kilometraje, entrega: '' };
+    this.errores.set({});
+    this.modal.open(this.tplRecibirSolicitud());
+  }
+
+  recibirSolicitud(ventana: NgbModalRef): void {
+    this.enviar(this.http.post<{ message: string }>(`${this.api}/${this.recibiendo()!.id}/recibir`, this.llegada), ventana);
   }
 
   recibir(ventana: NgbModalRef): void {

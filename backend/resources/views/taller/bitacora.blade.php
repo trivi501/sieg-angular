@@ -85,7 +85,7 @@
                 @endphp
                 <tr>
                     <td class="b">{{ $f->folio_completo }}</td>
-                    <td>{{ $fmt($f->fecha_recepcion) }}</td>
+                    <td>{{ $fmt($f->fecha_solicitud ?? $f->fecha_recepcion) }}</td>
                     <td class="izq">{{ \Illuminate\Support\Str::limit($f->diagnostico ?: $f->descripcion, 160) }}</td>
                     <td class="b">{{ $f->tipo === 'preventivo' ? 'X' : '' }}</td>
                     <td class="b">{{ $f->tipo === 'correctivo' ? 'X' : '' }}</td>

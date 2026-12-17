@@ -2,15 +2,15 @@
   <div class="sieg-encabezado-texto">
     <h4 class="sieg-titulo">Mantenimiento vehicular</h4>
     <p class="text-muted small mb-0">
-      Se recibe el vehículo en el taller, se hace su requisición a nombre de la secretaría de resguardo y al terminar se entrega (vuelve a "En servicio").
+      Cada área solicita la reparación; el taller recibe el vehículo, hace su requisición a nombre de la secretaría de resguardo y al terminar lo entrega (vuelve a "En servicio"). En una urgencia se recibe sin solicitud del área.
     </p>
   </div>
-  <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="abrirRecibir()" appAccion="Recibir vehículo" icono="plus"></button>
+  <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="abrirRecibir()" appAccion="Recibir sin solicitud" icono="plus"></button>
 </div>
 
 @if (datos() && !datos()!.vehiculos.length) {
   <div class="alert alert-info py-2 small">
-    No hay vehículos por recibir: deben estar activos en el <a routerLink="/catalogos/vehiculos">padrón vehicular</a>, con secretaría de resguardo, y no estar ya en el taller.
+    No hay vehículos para recibir sin solicitud: deben estar activos en el <a routerLink="/catalogos/vehiculos">padrón vehicular</a>, con secretaría de resguardo, y no estar ya en el taller.
     @if (datos()!.noDisponibles.length) {
       <ul class="mb-0 mt-1">
         @for (v of datos()!.noDisponibles; track v.texto) {
@@ -28,6 +28,47 @@
   </div>
 }
 
+@if (datos()?.porRecibir?.length) {
+  <div class="card mb-3">
+    <div class="card-header py-2 d-flex align-items-center">
+      <span class="fw-semibold">Solicitudes por recibir</span>
+      <span class="badge bg-light-warning text-warning ms-2">{{ datos()!.porRecibir.length }}</span>
+      <small class="text-muted ms-3">Las hicieron las áreas; recíbelas cuando llegue el vehículo al taller.</small>
+    </div>
+    <div class="card-body py-2">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Folio</th>
+              <th>Vehículo</th>
+              <th>Solicitada</th>
+              <th>Mantenimiento o servicio</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of datos()!.porRecibir; track s.id) {
+              <tr>
+                <td class="text-nowrap">
+                  <a class="fw-semibold" [routerLink]="['/vehiculos/mantenimientos', s.id, 'expediente']">{{ s.folio_ucymv }}</a>
+                  <small class="d-block text-muted">{{ s.folio }}</small>
+                </td>
+                <td>{{ s.vehiculo }}<small class="d-block text-muted">{{ s.secretaria }}</small></td>
+                <td class="text-nowrap">{{ s.fecha_solicitud | date: 'dd/MM/yyyy' }}<small class="d-block text-muted">{{ s.solicitante }}</small></td>
+                <td style="max-width: 300px">{{ s.descripcion }}<small class="d-block text-muted">{{ s.tipo }}</small></td>
+                <td class="text-end">
+                  <button type="button" class="btn btn-sm btn-success" (click)="abrirRecibirSolicitud(s)" appAccion="Recibir en taller" icono="car" [conNombre]="true"></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+}
+
 <div class="card">
   <div class="card-body">
     <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
@@ -39,6 +80,7 @@
           <option value="">Todos</option>
           <option value="en_taller">En taller</option>
           <option value="entregado">Entregados</option>
+          <option value="cancelado">Cancelados por el área</option>
         </select>
       </div>
       <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary" appAccion="Buscar" icono="search"></button></div>
@@ -173,6 +215,41 @@
     <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
     <button type="button" class="btn btn-primary" [disabled]="ocupado()" (click)="recibir(modal)">{{ ocupado() ? 'Registrando…' : 'Recibir' }}</button>
   </div>
+</ng-template>
+
+<ng-template #recibirSolicitudTpl let-modal>
+  @if (recibiendo(); as s) {
+    <div class="modal-header">
+      <h5 class="modal-title">Recibir {{ s.folio_ucymv }}</h5>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
+    </div>
+    <div class="modal-body">
+      <p class="small text-muted">{{ s.vehiculo }} · solicitado el {{ s.fecha_solicitud | date: 'dd/MM/yyyy' }} por {{ s.secretaria }}. Al recibirlo queda "En taller" y el área ya no puede modificar su solicitud.</p>
+      @if (errores()['_general']) {
+        <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
+      }
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="rs-fecha">Fecha en que llegó</label>
+          <input id="rs-fecha" type="date" class="form-control" [min]="s.fecha_solicitud" [max]="hoy" [(ngModel)]="llegada.fecha_recepcion" [class.is-invalid]="errores()['fecha_recepcion']" />
+          <div class="invalid-feedback">{{ errores()['fecha_recepcion'] }}</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="rs-km">Kilometraje</label>
+          <input id="rs-km" type="number" min="0" class="form-control" [(ngModel)]="llegada.kilometraje" [class.is-invalid]="errores()['kilometraje']" />
+          <div class="invalid-feedback">{{ errores()['kilometraje'] }}</div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="rs-entrega">Quién lo trae</label>
+          <input id="rs-entrega" class="form-control" [(ngModel)]="llegada.entrega" />
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
+      <button type="button" class="btn btn-success" [disabled]="ocupado()" (click)="recibirSolicitud(modal)">{{ ocupado() ? 'Registrando…' : 'Recibir en taller' }}</button>
+    </div>
+  }
 </ng-template>
 
 <ng-template #entregarTpl let-modal>

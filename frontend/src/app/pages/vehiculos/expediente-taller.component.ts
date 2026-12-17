@@ -11,6 +11,7 @@ import { money } from 'src/app/core/formato';
 import { AccionComponent } from 'src/app/shared/accion.component';
 import { DialogoService } from 'src/app/shared/dialogo.service';
 import { abrirBlob } from '../requisiciones/requisiciones.service';
+import { AuthService } from 'src/app/core/auth/auth.service';
 
 interface Concepto {
   cantidad: number | string;
@@ -24,8 +25,9 @@ interface Expediente {
   id: number;
   folio: string;
   folio_ucymv: string | null;
-  estado: 'en_taller' | 'entregado';
+  estado: 'solicitado' | 'en_taller' | 'entregado' | 'cancelado';
   estado_texto: string;
+  fecha_solicitud: string | null;
   fecha_recepcion: string | null;
   fecha_entrega: string | null;
   kilometraje: number | null;
@@ -49,8 +51,9 @@ interface Expediente {
   situacion: string;
   monto_acta: number;
   requiere_acta: boolean;
-  pasos: Record<'solicitud' | 'diagnostico' | 'cotizaciones' | 'requisicion' | 'orden' | 'clc' | 'bitacora' | 'acta', boolean>;
+  pasos: Record<'solicitud' | 'recibido' | 'diagnostico' | 'cotizaciones' | 'requisicion' | 'orden' | 'clc' | 'bitacora' | 'acta', boolean>;
   puede_editar: boolean;
+  puede_recibir: boolean;
   puede_requisicion: boolean;
 }
 
@@ -99,6 +102,12 @@ type Formato = 'solicitud' | 'diagnostico' | 'bitacora' | 'acta' | 'completo';
 export class ExpedienteTallerComponent {
   private http = inject(HttpClient);
   private dialogo = inject(DialogoService);
+  private auth = inject(AuthService);
+
+  /** El taller vuelve a Mantenimiento; el área, a sus solicitudes. */
+  readonly volver = this.auth.can('vehiculos-mantenimiento')
+    ? { ruta: '/vehiculos/mantenimientos', texto: 'Mantenimiento' }
+    : { ruta: '/vehiculos/solicitudes', texto: 'Solicitudes de reparación' };
 
   /** :id del mantenimiento (ruta /vehiculos/mantenimientos/:id/expediente). */
   readonly id = signal(inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '');
@@ -126,7 +135,8 @@ export class ExpedienteTallerComponent {
     }
     const p = d.pasos;
     return [
-      { n: 1, nombre: 'Solicitud de reparación', hecho: p.solicitud, ancla: 'paso-solicitud' },
+      { n: 1, nombre: 'Solicitud del área', hecho: p.solicitud, ancla: 'paso-solicitud' },
+      { n: 0, nombre: 'Recibido en el taller', hecho: p.recibido, ancla: 'paso-solicitud' },
       { n: 2, nombre: 'Diagnóstico', hecho: p.diagnostico, ancla: 'paso-diagnostico' },
       { n: 3, nombre: 'Cotizaciones', hecho: p.cotizaciones, ancla: 'paso-cotizaciones' },
       { n: 4, nombre: 'Requisición', hecho: p.requisicion, ancla: 'paso-compra' },

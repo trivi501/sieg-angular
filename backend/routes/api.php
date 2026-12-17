@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\PermissionController;
 use App\Http\Controllers\Api\PresupuestoController;
 use App\Http\Controllers\Api\RequisicionController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\SolicitudVehiculoController;
 use App\Http\Controllers\Api\SupportTicketController;
 use App\Http\Controllers\Api\TesoreriaController;
 use App\Http\Controllers\Api\TramiteServicioController;
@@ -138,12 +139,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('vehiculos/mantenimientos/reporte/excel', [VehiculoMantenimientoController::class, 'reporteExcel'])->middleware('permission:vehiculos-mantenimiento|catalogos-vehiculos-index');
     Route::get('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'index'])->middleware('permission:vehiculos-mantenimiento');
     Route::post('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'store'])->middleware('permission:vehiculos-mantenimiento');
+    Route::post('vehiculos/mantenimientos/{mantenimiento}/recibir', [VehiculoMantenimientoController::class, 'recibir'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
+    // Solicitud de reparación que hace cada área para los vehículos que tiene en resguardo.
+    Route::get('vehiculos/solicitudes', [SolicitudVehiculoController::class, 'index'])->middleware('permission:vehiculos-solicitar');
+    Route::post('vehiculos/solicitudes', [SolicitudVehiculoController::class, 'store'])->middleware('permission:vehiculos-solicitar');
+    Route::put('vehiculos/solicitudes/{mantenimiento}', [SolicitudVehiculoController::class, 'update'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-solicitar');
+    Route::post('vehiculos/solicitudes/{mantenimiento}/cancelar', [SolicitudVehiculoController::class, 'cancelar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-solicitar');
     Route::post('vehiculos/mantenimientos/{mantenimiento}/entregar', [VehiculoMantenimientoController::class, 'entregar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
     // Expediente de reparación del taller: solicitud, diagnóstico, cotizaciones, bitácora, acta y sus PDF.
     Route::whereNumber(['mantenimiento', 'cotizacion'])->prefix('vehiculos/mantenimientos/{mantenimiento}/expediente')->group(function () {
-        Route::get('', [ExpedienteTallerController::class, 'show'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
-        Route::get('pdf/{formato}', [ExpedienteTallerController::class, 'pdf'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
-        Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
+        Route::get('', [ExpedienteTallerController::class, 'show'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
+        Route::get('pdf/{formato}', [ExpedienteTallerController::class, 'pdf'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
+        Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::middleware('permission:vehiculos-mantenimiento')->group(function () {
             Route::put('solicitud', [ExpedienteTallerController::class, 'guardarSolicitud']);
             Route::put('diagnostico', [ExpedienteTallerController::class, 'guardarDiagnostico']);

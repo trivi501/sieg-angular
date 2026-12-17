@@ -1,0 +1,175 @@
+<div class="sieg-encabezado">
+  <div class="sieg-encabezado-texto">
+    <h4 class="sieg-titulo">Solicitudes de reparación</h4>
+    <p>Solicita al taller la reparación o el mantenimiento de los vehículos que tiene en resguardo tu área y revisa en qué va cada una.</p>
+  </div>
+  <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="nueva()" appAccion="Solicitar reparación" icono="plus"></button>
+</div>
+
+@if (datos() && !datos()!.vehiculos.length) {
+  <div class="alert alert-info py-2 small">
+    No hay vehículos para solicitar: deben estar activos en el padrón vehicular a nombre de tu área y sin otra solicitud abierta.
+  </div>
+}
+
+@if (mensaje(); as m) {
+  <div class="alert alert-{{ m.tipo }} alert-dismissible py-2">
+    {{ m.texto }}
+    <button type="button" class="btn-close" aria-label="Cerrar" (click)="mensaje.set(null)"></button>
+  </div>
+}
+
+<div class="card">
+  <div class="card-body">
+    <form class="row g-2 mb-3 sieg-filtros" (ngSubmit)="cargar(1)">
+      <div class="col-md-5">
+        <input class="form-control form-control-sm" name="buscar" aria-label="Buscar" placeholder="Folio, económico, placas, marca o falla" [(ngModel)]="buscar" />
+      </div>
+      <div class="col-md-3">
+        <select class="form-select form-select-sm" name="estado" aria-label="Estado" [(ngModel)]="estado" (ngModelChange)="cargar(1)">
+          <option value="">Todos</option>
+          @for (e of datos()?.estados ?? {} | keyvalue: sinOrden; track e.key) {
+            <option [value]="e.key">{{ e.value }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary" appAccion="Buscar" icono="search"></button></div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Vehículo</th>
+            <th>Solicitada</th>
+            <th>Mantenimiento o servicio</th>
+            <th>Estado</th>
+            <th class="text-end">Costo</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of datos()?.data ?? []; track s.id) {
+            <tr>
+              <td class="text-nowrap">
+                <span class="fw-semibold">{{ s.folio_ucymv }}</span>
+                <small class="d-block text-muted">{{ s.folio }}</small>
+              </td>
+              <td style="min-width: 230px">{{ s.vehiculo }}<small class="d-block text-muted">{{ s.secretaria }}</small></td>
+              <td class="text-nowrap">{{ s.fecha_solicitud | date: 'dd/MM/yyyy' }}<small class="d-block text-muted">{{ s.tipo_texto }}</small></td>
+              <td style="min-width: 200px; max-width: 320px">{{ s.descripcion }}</td>
+              <td class="text-nowrap">
+                <span class="badge" [class]="clases[s.estado]">{{ s.estado_texto }}</span>
+                <small class="d-block text-muted">
+                  @switch (s.estado) {
+                    @case ('solicitado') { Esperando que llegue al taller }
+                    @case ('en_taller') { Recibido el {{ s.fecha_recepcion | date: 'dd/MM/yyyy' }}{{ s.diagnosticado ? ' · diagnosticado' : '' }} }
+                    @case ('entregado') { Entregado el {{ s.fecha_entrega | date: 'dd/MM/yyyy' }} }
+                  }
+                </small>
+              </td>
+              <td class="text-end text-nowrap">{{ s.costo ? money(s.costo) : '—' }}</td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="imprimir(s)" appAccion="Imprimir solicitud" icono="printer"></button>
+                @if (s.estado !== 'cancelado') {
+                  <a [routerLink]="['/vehiculos/mantenimientos', s.id, 'expediente']" class="btn btn-sm btn-outline-primary me-1" appAccion="Ver expediente" icono="file-done"></a>
+                }
+                @if (s.estado === 'solicitado') {
+                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="corregir(s)" appAccion="Corregir solicitud" icono="edit"></button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="cancelar(s)" appAccion="Cancelar solicitud" icono="stop"></button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">{{ datos() ? 'Tu área no tiene solicitudes de reparación.' : 'Cargando…' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (datos(); as d) {
+      <app-paginacion [actual]="d.current_page" [ultima]="d.last_page" [total]="d.total" (cambiar)="cargar($event)" />
+    }
+  </div>
+</div>
+
+<ng-template #capturaTpl let-modal>
+  <div class="modal-header">
+    <h5 class="modal-title">{{ editando() ? 'Corregir solicitud ' + editando()!.folio_ucymv : 'Solicitud de reparación de unidad motriz' }}</h5>
+    <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    @if (errores()['_general']) {
+      <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
+    }
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="sr-vehiculo">Vehículo</label>
+        @if (editando(); as e) {
+          <input id="sr-vehiculo" class="form-control" [value]="e.vehiculo" disabled />
+        } @else {
+          <select id="sr-vehiculo" class="form-select" [ngModel]="captura.vehiculo_id" (ngModelChange)="elegirVehiculo($event)" [class.is-invalid]="errores()['vehiculo_id']">
+            <option [ngValue]="null">Seleccionar…</option>
+            @for (v of datos()?.vehiculos ?? []; track v.id) {
+              <option [ngValue]="v.id">{{ v.texto }}</option>
+            }
+          </select>
+          <div class="invalid-feedback">{{ errores()['vehiculo_id'] }}</div>
+        }
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-fecha">Fecha</label>
+        <input id="sr-fecha" type="date" class="form-control" [max]="hoy" [(ngModel)]="captura.fecha_solicitud" [class.is-invalid]="errores()['fecha_solicitud']" />
+        <div class="invalid-feedback">{{ errores()['fecha_solicitud'] }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-km">Kilometraje a la fecha</label>
+        <input id="sr-km" type="number" min="0" class="form-control" [(ngModel)]="captura.kilometraje" [class.is-invalid]="errores()['kilometraje']" />
+        <div class="invalid-feedback">{{ errores()['kilometraje'] }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-tipo">Mantenimiento o reparación</label>
+        <select id="sr-tipo" class="form-select" [(ngModel)]="captura.tipo">
+          @for (t of datos()?.tipos ?? {} | keyvalue: sinOrden; track t.key) {
+            <option [value]="t.key">{{ t.value }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="sr-desc">Descripción del mantenimiento o servicio requerido</label>
+        <textarea id="sr-desc" rows="3" class="form-control" [(ngModel)]="captura.descripcion" [class.is-invalid]="errores()['descripcion']"></textarea>
+        <div class="invalid-feedback">{{ errores()['descripcion'] }}</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="sr-sub">Subdirección</label>
+        <input id="sr-sub" class="form-control" [(ngModel)]="captura.subdireccion" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="sr-res">Resguardante</label>
+        <input id="sr-res" class="form-control" [(ngModel)]="captura.resguardante" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-sol">Solicitante</label>
+        <input id="sr-sol" class="form-control" [(ngModel)]="captura.solicitante" [class.is-invalid]="errores()['solicitante']" />
+        <div class="invalid-feedback">{{ errores()['solicitante'] }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-aut">Autoriza (titular del área)</label>
+        <input id="sr-aut" class="form-control" [(ngModel)]="captura.autoriza" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sr-enl">Enlace administrativo</label>
+        <input id="sr-enl" class="form-control" [(ngModel)]="captura.enlace_administrativo" />
+      </div>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
+    <button type="button" class="btn btn-primary" [disabled]="ocupado()" (click)="guardar(modal)">
+      {{ ocupado() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Enviar al taller' }}
+    </button>
+  </div>
+</ng-template>

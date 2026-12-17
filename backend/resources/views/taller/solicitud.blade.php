@@ -13,7 +13,7 @@
 <body>
     @include('taller._pie')
     @php
-        $fecha = $m->fecha_recepcion?->format('d/m/Y');
+        $fecha = ($m->fecha_solicitud ?? $m->fecha_recepcion)?->format('d/m/Y');
         $ua = $m->unidadAdministrativa;
         // La descripción va en renglones como en el formato en papel (11 renglones de ~110 caracteres).
         $texto = trim((string) $m->descripcion);

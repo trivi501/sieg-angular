@@ -33,7 +33,9 @@ class VehiculoMantenimientoController extends Controller
         $mantenimientos = VehiculoMantenimiento::query()
             ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'departamento:id,nombre',
                 'requisicion:id_tb_egreso_requisicion,folio_completo,id_cat_egreso_requisicion_estado', 'requisicion.catEgresoRequisicionEstado', 'usuario:id,name'])
-            ->when(filled($filtros['estado'] ?? null), fn ($q) => $q->where('estado', $filtros['estado']))
+            // Las solicitudes por recibir van aparte (porRecibir); las canceladas por el área solo con su filtro.
+            ->when(filled($filtros['estado'] ?? null), fn ($q) => $q->where('estado', $filtros['estado']),
+                fn ($q) => $q->whereNotIn('estado', ['solicitado', 'cancelado']))
             ->when(filled($filtros['buscar'] ?? null), function ($q) use ($filtros) {
                 foreach (preg_split('/\s+/', trim($filtros['buscar'])) as $t) {
                     $like = "%{$t}%";
@@ -69,7 +71,7 @@ class VehiculoMantenimientoController extends Controller
 
         // Vehículos que se pueden recibir: activos, con secretaría de resguardo y que no estén ya en el taller.
         $vehiculos = Vehiculo::where('activo', true)->whereNotNull('id_cat_egreso_unidad_administrativa')
-            ->whereDoesntHave('mantenimientos', fn ($q) => $q->where('estado', 'en_taller'))
+            ->whereDoesntHave('mantenimientos', fn ($q) => $q->whereIn('estado', VehiculoMantenimiento::ABIERTOS))
             ->with(['unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'departamento:id,nombre'])
             ->orderBy('numero_economico')->get()
             ->map(fn (Vehiculo $v) => [
@@ -82,18 +84,38 @@ class VehiculoMantenimientoController extends Controller
         // Los que no se pueden recibir y por qué, para que el taller sepa qué corregir en el padrón.
         $noDisponibles = Vehiculo::whereNotIn('id', $vehiculos->pluck('id'))
             ->withExists(['mantenimientos as en_taller' => fn ($q) => $q->where('estado', 'en_taller')])
+            ->withExists(['mantenimientos as solicitado' => fn ($q) => $q->where('estado', 'solicitado')])
             ->orderBy('numero_economico')->get()
             ->map(fn (Vehiculo $v) => [
                 'texto' => trim("ECO {$v->numero_economico}".($v->placas ? " · {$v->placas}" : '')),
                 'motivo' => match (true) {
                     ! $v->activo => 'dado de baja en el padrón',
                     ! $v->id_cat_egreso_unidad_administrativa => 'sin secretaría de resguardo',
+                    $v->solicitado => 'tiene una solicitud por recibir',
                     default => 'ya está en el taller',
                 },
             ]);
 
+        // Solicitudes de las áreas que esperan que el vehículo llegue al taller.
+        $porRecibir = VehiculoMantenimiento::where('estado', 'solicitado')
+            ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'solicito:id,name'])
+            ->orderBy('fecha_solicitud')->orderBy('id')->get()
+            ->map(fn (VehiculoMantenimiento $m) => [
+                'id' => $m->id,
+                'folio' => $m->folio_completo,
+                'folio_ucymv' => $m->folioUcymv(),
+                'vehiculo' => $m->textoVehiculo(),
+                'secretaria' => $m->unidadAdministrativa ? trim($m->unidadAdministrativa->clave.' '.$m->unidadAdministrativa->nombre) : null,
+                'fecha_solicitud' => $m->fecha_solicitud?->toDateString(),
+                'kilometraje' => $m->kilometraje,
+                'tipo' => VehiculoMantenimiento::TIPOS[$m->tipo] ?? $m->tipo,
+                'descripcion' => $m->descripcion,
+                'solicitante' => $m->solicitante ?? $m->solicito?->name,
+            ]);
+
         return response()->json([
             ...$mantenimientos->toArray(),
+            'porRecibir' => $porRecibir,
             'vehiculos' => $vehiculos,
             'noDisponibles' => $noDisponibles,
             'tipos' => VehiculoMantenimiento::TIPOS,
@@ -222,15 +244,15 @@ class VehiculoMantenimientoController extends Controller
         // Con bloqueo sobre el vehículo: dos recepciones simultáneas no lo meten dos veces al taller.
         $mantenimiento = DB::transaction(function () use ($datos, $vehiculo, $request) {
             Vehiculo::whereKey($vehiculo->id)->lockForUpdate()->first();
-            if ($vehiculo->mantenimientos()->where('estado', 'en_taller')->exists()) {
-                throw ValidationException::withMessages(['vehiculo_id' => 'Ese vehículo ya está en el taller.']);
+            if ($vehiculo->mantenimientos()->whereIn('estado', VehiculoMantenimiento::ABIERTOS)->exists()) {
+                throw ValidationException::withMessages(['vehiculo_id' => 'Ese vehículo ya está en el taller o tiene una solicitud por recibir: recíbela en "Solicitudes por recibir".']);
             }
 
-            $año = (int) substr($datos['fecha_recepcion'], 0, 4);
-            $folio = (VehiculoMantenimiento::where('año', $año)->lockForUpdate()->max('folio') ?? 0) + 1;
+            // Urgencia sin solicitud del área: el taller la captura en su nombre (misma fecha de solicitud y recepción).
             $m = VehiculoMantenimiento::create([
                 ...$datos,
-                'folio' => $folio, 'año' => $año, 'folio_completo' => sprintf('MV-%d-%04d', $año, $folio),
+                ...VehiculoMantenimiento::siguientesFolios((int) substr($datos['fecha_recepcion'], 0, 4)),
+                'fecha_solicitud' => $datos['fecha_recepcion'], 'solicitante' => $datos['entrega'] ?? null,
                 'id_cat_egreso_unidad_administrativa' => $vehiculo->id_cat_egreso_unidad_administrativa,
                 'departamento_id' => $vehiculo->departamento_id,
                 'user_id' => $request->user()->id, 'estado' => 'en_taller',
@@ -241,6 +263,35 @@ class VehiculoMantenimientoController extends Controller
         });
 
         return response()->json(['message' => "Vehículo recibido en el taller ({$mantenimiento->folio_completo}).", 'id' => $mantenimiento->id], 201);
+    }
+
+    /** Recibe en el taller la solicitud que hizo el área: el vehículo queda "En taller". */
+    public function recibir(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        if ($mantenimiento->estado !== 'solicitado') {
+            return response()->json(['message' => 'Esa solicitud ya no está pendiente de recibir.'], 422);
+        }
+        $datos = $request->validate([
+            'fecha_recepcion' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_solicitud->toDateString(),
+            'kilometraje' => 'nullable|integer|min:0|max:9999999',
+            'entrega' => 'nullable|string|max:200',
+        ], [
+            'fecha_recepcion.required' => 'Indica cuándo llegó el vehículo al taller.',
+            'fecha_recepcion.before_or_equal' => 'La fecha no puede ser futura.',
+            'fecha_recepcion.after_or_equal' => 'El vehículo no puede llegar antes de la solicitud.',
+        ]);
+
+        DB::transaction(function () use ($mantenimiento, $datos, $request) {
+            $mantenimiento->update([
+                'fecha_recepcion' => $datos['fecha_recepcion'],
+                'kilometraje' => $datos['kilometraje'] ?? $mantenimiento->kilometraje,
+                'entrega' => $datos['entrega'] ?? null,
+                'user_id' => $request->user()->id, 'estado' => 'en_taller',
+            ]);
+            $mantenimiento->vehiculo->update(['estado' => 'taller']);
+        });
+
+        return response()->json(['message' => "Vehículo del {$mantenimiento->folio_completo} recibido en el taller."]);
     }
 
     /** Termina el mantenimiento: se entrega el vehículo y vuelve a "En servicio". */

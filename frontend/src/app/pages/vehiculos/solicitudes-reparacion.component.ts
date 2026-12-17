@@ -1,0 +1,199 @@
+import { Component, TemplateRef, inject, signal, viewChild } from '@angular/core';
+import { DatePipe, KeyValuePipe } from '@angular/common';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+
+import { environment } from 'src/environments/environment';
+import { Paginado, erroresDe } from 'src/app/core/api';
+import { money } from 'src/app/core/formato';
+import { PaginacionComponent } from '../admin/paginacion.component';
+import { AccionComponent } from 'src/app/shared/accion.component';
+import { DialogoService } from 'src/app/shared/dialogo.service';
+import { abrirBlob } from '../requisiciones/requisiciones.service';
+
+interface Solicitud {
+  id: number;
+  folio: string;
+  folio_ucymv: string | null;
+  vehiculo_id: number;
+  vehiculo: string;
+  secretaria: string | null;
+  fecha_solicitud: string | null;
+  fecha_recepcion: string | null;
+  fecha_entrega: string | null;
+  kilometraje: number | null;
+  tipo: string;
+  tipo_texto: string;
+  descripcion: string | null;
+  subdireccion: string | null;
+  resguardante: string | null;
+  solicitante: string | null;
+  autoriza: string | null;
+  enlace_administrativo: string | null;
+  estado: 'solicitado' | 'en_taller' | 'entregado' | 'cancelado';
+  estado_texto: string;
+  costo: number;
+  diagnosticado: boolean;
+}
+
+interface Respuesta extends Paginado<Solicitud> {
+  vehiculos: { id: number; texto: string; resguardante: string | null; autoriza: string | null }[];
+  tipos: Record<string, string>;
+  estados: Record<string, string>;
+  solicitante: string;
+}
+
+interface Captura {
+  vehiculo_id: number | null;
+  fecha_solicitud: string;
+  kilometraje: number | null;
+  tipo: string;
+  descripcion: string;
+  subdireccion: string;
+  resguardante: string;
+  solicitante: string;
+  autoriza: string;
+  enlace_administrativo: string;
+}
+
+const CLASES: Record<Solicitud['estado'], string> = {
+  solicitado: 'bg-light-warning text-warning',
+  en_taller: 'bg-light-primary text-primary',
+  entregado: 'bg-light-success text-success',
+  cancelado: 'bg-light-secondary text-secondary'
+};
+
+/**
+ * Solicitud de reparación de unidad motriz que hace cada área para los vehículos que tiene en resguardo.
+ * El taller la recibe en Vehículos › Mantenimiento; aquí el área ve en qué va su expediente.
+ */
+@Component({
+  selector: 'app-solicitudes-reparacion',
+  imports: [FormsModule, RouterLink, DatePipe, KeyValuePipe, PaginacionComponent, AccionComponent],
+  templateUrl: './solicitudes-reparacion.component.html',
+  styles: `
+    td,
+    th {
+      font-size: 13px;
+    }
+  `
+})
+export class SolicitudesReparacionComponent {
+  private http = inject(HttpClient);
+  private modal = inject(NgbModal);
+  private dialogo = inject(DialogoService);
+  private api = `${environment.apiUrl}/vehiculos/solicitudes`;
+  private tplCaptura = viewChild.required<TemplateRef<unknown>>('capturaTpl');
+
+  readonly money = money;
+  readonly clases = CLASES;
+  readonly sinOrden = () => 0;
+  readonly hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+
+  datos = signal<Respuesta | null>(null);
+  buscar = '';
+  estado = '';
+  mensaje = signal<{ tipo: 'success' | 'danger'; texto: string } | null>(null);
+  errores = signal<Record<string, string>>({});
+  ocupado = signal(false);
+
+  /** Solicitud que se corrige (null = nueva). */
+  editando = signal<Solicitud | null>(null);
+  captura: Captura = this.vacia();
+
+  constructor() {
+    this.cargar(1);
+  }
+
+  private vacia(): Captura {
+    return {
+      vehiculo_id: null, fecha_solicitud: this.hoy, kilometraje: null, tipo: 'correctivo', descripcion: '', subdireccion: '',
+      resguardante: '', solicitante: this.datos()?.solicitante ?? '', autoriza: '', enlace_administrativo: ''
+    };
+  }
+
+  cargar(page: number): void {
+    let params = new HttpParams().set('page', page);
+    if (this.buscar) {
+      params = params.set('buscar', this.buscar);
+    }
+    if (this.estado) {
+      params = params.set('estado', this.estado);
+    }
+    this.http.get<Respuesta>(this.api, { params }).subscribe((d) => this.datos.set(d));
+  }
+
+  nueva(): void {
+    this.editando.set(null);
+    this.captura = this.vacia();
+    this.errores.set({});
+    this.modal.open(this.tplCaptura(), { size: 'lg' });
+  }
+
+  corregir(s: Solicitud): void {
+    this.editando.set(s);
+    this.captura = {
+      vehiculo_id: s.vehiculo_id, fecha_solicitud: s.fecha_solicitud ?? this.hoy, kilometraje: s.kilometraje, tipo: s.tipo,
+      descripcion: s.descripcion ?? '', subdireccion: s.subdireccion ?? '', resguardante: s.resguardante ?? '',
+      solicitante: s.solicitante ?? '', autoriza: s.autoriza ?? '', enlace_administrativo: s.enlace_administrativo ?? ''
+    };
+    this.errores.set({});
+    this.modal.open(this.tplCaptura(), { size: 'lg' });
+  }
+
+  /** Al elegir el vehículo se precargan su resguardante y el titular que autoriza. */
+  elegirVehiculo(id: number | null): void {
+    this.captura.vehiculo_id = id;
+    const v = this.datos()?.vehiculos.find((x) => x.id === id);
+    if (v) {
+      this.captura.resguardante ||= v.resguardante ?? '';
+      this.captura.autoriza ||= v.autoriza ?? '';
+    }
+  }
+
+  guardar(ventana: NgbModalRef): void {
+    const s = this.editando();
+    const peticion = s
+      ? this.http.put<{ message: string }>(`${this.api}/${s.id}`, this.captura)
+      : this.http.post<{ message: string }>(this.api, this.captura);
+    this.ocupado.set(true);
+    this.errores.set({});
+    peticion.subscribe({
+      next: (r) => {
+        this.ocupado.set(false);
+        ventana.close();
+        this.mensaje.set({ tipo: 'success', texto: r.message });
+        this.cargar(1);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.ocupado.set(false);
+        const { campos, mensaje } = erroresDe(e);
+        this.errores.set(mensaje ? { _general: mensaje, ...campos } : campos);
+      }
+    });
+  }
+
+  async cancelar(s: Solicitud): Promise<void> {
+    const ok = await this.dialogo.confirmar(`¿Cancelar la solicitud ${s.folio_ucymv} de ${s.vehiculo}? El taller ya no la verá.`, {
+      titulo: 'Cancelar solicitud', aceptar: 'Cancelar solicitud', cancelar: 'No', peligro: true
+    });
+    if (!ok) {
+      return;
+    }
+    this.http.post<{ message: string }>(`${this.api}/${s.id}/cancelar`, {}).subscribe({
+      next: (r) => {
+        this.mensaje.set({ tipo: 'success', texto: r.message });
+        this.cargar(1);
+      },
+      error: (e: HttpErrorResponse) => this.mensaje.set({ tipo: 'danger', texto: erroresDe(e).mensaje })
+    });
+  }
+
+  imprimir(s: Solicitud): void {
+    this.http
+      .get(`${environment.apiUrl}/vehiculos/mantenimientos/${s.id}/expediente/pdf/solicitud`, { responseType: 'blob' })
+      .subscribe((b) => abrirBlob(b, `solicitud-${s.folio}.pdf`));
+  }
+}

@@ -100,6 +100,8 @@ export const NavigationItems: NavigationItem[] = [
     ]),
     area('vehiculos-menu', 'Vehículos', 'car', [
       item('padron-vehicular', 'Padrón vehicular', '/catalogos/vehiculos', 'catalogos-vehiculos-index'),
+      // Cada área solicita la reparación de los vehículos que tiene en resguardo; el taller la recibe en Mantenimiento.
+      item('solicitudes-reparacion', 'Solicitar reparación', '/vehiculos/solicitudes', 'vehiculos-solicitar'),
       item('mantenimientos', 'Mantenimiento', '/vehiculos/mantenimientos', 'vehiculos-mantenimiento', { exactMatch: true }),
       item('mantenimiento-reporte', 'Costo de mantenimiento', '/vehiculos/mantenimientos/reporte', ['vehiculos-mantenimiento', 'catalogos-vehiculos-index']),
       // Ya no se sube el Excel del proveedor: los datos de los vales se capturan a mano en cada bitácora.
