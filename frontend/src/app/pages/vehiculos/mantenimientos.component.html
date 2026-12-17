@@ -60,7 +60,7 @@
         <tbody>
           @for (m of datos()?.data ?? []; track m.id) {
             <tr>
-              <td class="fw-semibold text-nowrap">{{ m.folio }}</td>
+              <td class="fw-semibold text-nowrap"><a [routerLink]="['/vehiculos/mantenimientos', m.id, 'expediente']" title="Abrir expediente">{{ m.folio }}</a></td>
               <td>
                 {{ m.vehiculo }}
                 <small class="d-block text-muted">{{ m.secretaria }}{{ m.area ? ' · ' + m.area : '' }}</small>
@@ -95,7 +95,8 @@
                   <small class="d-block text-muted">{{ m.fecha_entrega | date: 'dd/MM/yyyy' }} · {{ m.recibe_entrega }}</small>
                 }
               </td>
-              <td class="text-end">
+              <td class="text-end text-nowrap">
+                <a [routerLink]="['/vehiculos/mantenimientos', m.id, 'expediente']" class="btn btn-sm btn-outline-primary me-1" appAccion="Expediente" icono="file-done"></a>
                 @if (m.estado === 'en_taller') {
                   <button type="button" class="btn btn-sm btn-outline-success" (click)="abrirEntregar(m)" appAccion="Entregar vehículo" icono="car"></button>
                 }

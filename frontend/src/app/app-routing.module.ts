@@ -225,6 +225,11 @@ const routes: Routes = [
         loadComponent: () => import('./pages/vehiculos/mantenimiento-reporte.component').then((c) => c.MantenimientoReporteComponent)
       },
       {
+        path: 'vehiculos/mantenimientos/:id/expediente',
+        data: { permission: ['vehiculos-mantenimiento', 'vehiculos-expediente-ver'] },
+        loadComponent: () => import('./pages/vehiculos/expediente-taller.component').then((c) => c.ExpedienteTallerComponent)
+      },
+      {
         path: 'vehiculos/mantenimientos',
         data: { permission: 'vehiculos-mantenimiento' },
         loadComponent: () => import('./pages/vehiculos/mantenimientos.component').then((c) => c.MantenimientosComponent)

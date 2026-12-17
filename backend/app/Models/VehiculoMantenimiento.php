@@ -34,11 +34,19 @@ class VehiculoMantenimiento extends Model
         'vehiculo_id', 'folio', 'año', 'folio_completo', 'id_cat_egreso_unidad_administrativa', 'departamento_id',
         'fecha_recepcion', 'kilometraje', 'tipo', 'descripcion', 'entrega', 'user_id', 'estado',
         'fecha_entrega', 'recibe_entrega', 'observaciones_entrega', 'id_tb_egreso_requisicion',
+        // Expediente de taller
+        'ucymv_folio', 'ucymv_año', 'subdireccion', 'resguardante', 'solicitante', 'autoriza', 'enlace_administrativo',
+        'diagnostico_fecha', 'diagnostico', 'diagnostico_necesario', 'diagnostica', 'bitacora_forma_pago', 'bitacora_observaciones',
+        'acta_fecha', 'acta_recibe', 'acta_entrega', 'acta_conceptos',
     ];
+
+    /** Desde este importe (con IVA) el expediente lleva acta de entrega-recepción (hoja de adquisiciones). */
+    public const MONTO_ACTA = 10000;
 
     protected function casts(): array
     {
-        return ['fecha_recepcion' => 'date:Y-m-d', 'fecha_entrega' => 'date:Y-m-d', 'kilometraje' => 'integer'];
+        return ['fecha_recepcion' => 'date:Y-m-d', 'fecha_entrega' => 'date:Y-m-d', 'kilometraje' => 'integer',
+            'diagnostico_fecha' => 'date:Y-m-d', 'acta_fecha' => 'datetime', 'acta_conceptos' => 'array'];
     }
 
     public function vehiculo()
@@ -59,6 +67,23 @@ class VehiculoMantenimiento extends Model
     public function requisicion()
     {
         return $this->belongsTo(EgresoRequisicion::class, 'id_tb_egreso_requisicion', 'id_tb_egreso_requisicion');
+    }
+
+    public function cotizaciones()
+    {
+        return $this->hasMany(VehiculoMantenimientoCotizacion::class)->orderBy('id');
+    }
+
+    /** Folio de la solicitud de reparación: 0001/2026-UCYMV (consecutivo propio por año). */
+    public function folioUcymv(): ?string
+    {
+        return $this->ucymv_folio ? sprintf('%04d/%d-UCYMV', $this->ucymv_folio, $this->ucymv_año) : null;
+    }
+
+    /** Lleva acta de entrega-recepción: el costo (OC; sin OC, total de la requisición) pasa de $10,000 con IVA. */
+    public function requiereActa(): bool
+    {
+        return $this->costo()[0] > self::MONTO_ACTA;
     }
 
     public function usuario()

@@ -1,0 +1,433 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Firmante;
+use App\Models\VehiculoMantenimiento;
+use App\Models\VehiculoMantenimientoCotizacion;
+use App\Services\NumeroALetras;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use setasign\Fpdi\Fpdi;
+use setasign\Fpdi\PdfParser\StreamReader;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
+
+/**
+ * Expediente de reparación del taller (Unidad de Control y Mantenimiento Vehicular). Cada mantenimiento es un
+ * expediente con 7 pasos: 1. solicitud de reparación de unidad motriz (folio UCYMV), 2. diagnóstico,
+ * 3. cotizaciones de proveedores, 4. requisición, 5. orden de compra, 6. CLC (las tres ya las hace el sistema)
+ * y 7. bitácora del vehículo. Si cuesta más de $10,000 con IVA lleva además acta de entrega-recepción.
+ */
+class ExpedienteTallerController extends Controller
+{
+    public const FORMATOS = [
+        'solicitud' => 'Solicitud de reparación',
+        'diagnostico' => 'Hoja de diagnóstico',
+        'bitacora' => 'Bitácora de mantenimiento',
+        'acta' => 'Acta de entrega-recepción',
+        'completo' => 'Expediente completo',
+    ];
+
+    public function show(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $this->cargar($mantenimiento);
+        $m = $mantenimiento;
+        $v = $m->vehiculo;
+        $req = $m->requisicion;
+        [$costo, $situacion, $orden] = $m->costo();
+        $requiereActa = $costo > VehiculoMantenimiento::MONTO_ACTA;
+
+        $pasos = [
+            'solicitud' => $m->ucymv_folio !== null,
+            'diagnostico' => filled($m->diagnostico),
+            'cotizaciones' => $m->cotizaciones->isNotEmpty(),
+            'requisicion' => $req !== null && $req->cancelada_at === null,
+            'orden' => $orden !== null,
+            'clc' => $orden?->clc_folio_completo !== null && $orden?->clc_cancelada_at === null,
+            'bitacora' => $m->estado === 'entregado',
+            'acta' => ! $requiereActa || ($m->acta_fecha !== null && filled($m->acta_recibe) && filled($m->acta_entrega)),
+        ];
+
+        return response()->json([
+            'id' => $m->id,
+            'folio' => $m->folio_completo,
+            'folio_ucymv' => $m->folioUcymv(),
+            'estado' => $m->estado,
+            'estado_texto' => VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado,
+            'fecha_recepcion' => $m->fecha_recepcion?->toDateString(),
+            'fecha_entrega' => $m->fecha_entrega?->toDateString(),
+            'kilometraje' => $m->kilometraje,
+            'tipo' => $m->tipo,
+            'tipo_texto' => VehiculoMantenimiento::TIPOS[$m->tipo] ?? $m->tipo,
+            'descripcion' => $m->descripcion,
+            'vehiculo' => [
+                'id' => $v?->id, 'texto' => $m->textoVehiculo(), 'numero_economico' => $v?->numero_economico, 'placas' => $v?->placas,
+                'marca' => $v?->marca, 'linea' => $v?->linea, 'modelo' => $v?->modelo, 'tipo' => $v?->tipo, 'serie' => $v?->serie,
+                'inventario' => $v?->numero_resguardo, 'resguardante' => $v?->resguardante,
+            ],
+            'secretaria' => $m->unidadAdministrativa ? trim($m->unidadAdministrativa->clave.' '.$m->unidadAdministrativa->nombre) : null,
+            'departamento' => $m->departamento?->nombre,
+            'solicitud' => [
+                'subdireccion' => $m->subdireccion,
+                'resguardante' => $m->resguardante ?? $v?->resguardante,
+                'solicitante' => $m->solicitante ?? $m->entrega,
+                'autoriza' => $m->autoriza ?? Firmante::titular('taller_vehicular', $m->id_cat_egreso_unidad_administrativa, $m->fecha_recepcion)['nombre'],
+                'enlace_administrativo' => $m->enlace_administrativo,
+            ],
+            'diagnostico' => [
+                'fecha' => $m->diagnostico_fecha?->toDateString(),
+                'diagnostico' => $m->diagnostico,
+                'necesario' => $m->diagnostico_necesario,
+                'diagnostica' => $m->diagnostica,
+            ],
+            'bitacora' => [
+                'forma_pago' => $m->bitacora_forma_pago,
+                'observaciones' => $m->bitacora_observaciones,
+            ],
+            'acta' => [
+                'fecha' => $m->acta_fecha?->setTimezone('America/Mexico_City')->format('Y-m-d\TH:i'),
+                'recibe' => $m->acta_recibe,
+                'entrega' => $m->acta_entrega,
+                'conceptos' => $this->conceptosActa($m),
+            ],
+            'cotizaciones' => $m->cotizaciones->map(fn (VehiculoMantenimientoCotizacion $c) => [
+                'id' => $c->id, 'proveedor' => $c->proveedor, 'importe' => $c->importe, 'archivo' => $c->archivo_nombre, 'elegida' => $c->elegida,
+            ]),
+            'requisicion' => $req ? [
+                'id' => $req->id_tb_egreso_requisicion,
+                'folio' => $req->folio_completo,
+                'estado' => $req->catEgresoRequisicionEstado?->descripcion,
+                'total' => (float) $req->total,
+                'cancelada' => $req->cancelada_at !== null,
+            ] : null,
+            'orden' => $orden ? [
+                'id' => $orden->id,
+                'folio' => $orden->folio_completo,
+                'fecha' => $orden->fecha?->toDateString(),
+                'importe' => (float) $orden->importe,
+                'proveedor' => $orden->proveedor?->nombre,
+                'cfdi' => $orden->xml_uuid,
+                'clc' => $orden->clc_cancelada_at ? null : $orden->clc_folio_completo,
+            ] : null,
+            'costo' => $costo,
+            'situacion' => $situacion,
+            'monto_acta' => VehiculoMantenimiento::MONTO_ACTA,
+            'requiere_acta' => $requiereActa,
+            'pasos' => $pasos,
+            'formatos' => self::FORMATOS,
+            'puede_editar' => $request->user()->can('vehiculos-mantenimiento'),
+            'puede_requisicion' => $request->user()->can('requisiciones-create'),
+        ]);
+    }
+
+    /** 1. Solicitud de reparación. Al guardarla por primera vez toma su folio UCYMV (consecutivo por año). */
+    public function guardarSolicitud(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $datos = $request->validate([
+            'subdireccion' => 'nullable|string|max:200',
+            'resguardante' => 'nullable|string|max:200',
+            'solicitante' => 'nullable|string|max:200',
+            'autoriza' => 'nullable|string|max:200',
+            'enlace_administrativo' => 'nullable|string|max:200',
+        ]);
+
+        DB::transaction(function () use ($mantenimiento, $datos) {
+            if ($mantenimiento->ucymv_folio === null) {
+                $año = (int) $mantenimiento->fecha_recepcion->format('Y');
+                $datos['ucymv_año'] = $año;
+                $datos['ucymv_folio'] = (VehiculoMantenimiento::where('ucymv_año', $año)->lockForUpdate()->max('ucymv_folio') ?? 0) + 1;
+            }
+            $mantenimiento->update($datos);
+        });
+
+        return response()->json(['message' => 'Solicitud de reparación guardada ('.$mantenimiento->fresh()->folioUcymv().').']);
+    }
+
+    /** 2. Diagnóstico de la unidad. */
+    public function guardarDiagnostico(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $datos = $request->validate([
+            'fecha' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_recepcion->toDateString(),
+            'diagnostico' => 'required|string|min:5|max:3000',
+            'necesario' => 'nullable|string|max:3000',
+            'diagnostica' => 'required|string|max:200',
+        ], [
+            'fecha.after_or_equal' => 'El diagnóstico no puede ser antes de que el vehículo llegara al taller.',
+            'fecha.before_or_equal' => 'La fecha no puede ser futura.',
+            'diagnostico.required' => 'Escribe el diagnóstico de la unidad.',
+            'diagnostico.min' => 'Escribe el diagnóstico de la unidad.',
+            'diagnostica.required' => 'Indica quién diagnostica la unidad.',
+        ]);
+
+        $mantenimiento->update([
+            'diagnostico_fecha' => $datos['fecha'], 'diagnostico' => $datos['diagnostico'],
+            'diagnostico_necesario' => $datos['necesario'] ?? null, 'diagnostica' => $datos['diagnostica'],
+        ]);
+
+        return response()->json(['message' => 'Diagnóstico guardado.']);
+    }
+
+    /** 7. Datos de la bitácora que no salen del sistema. */
+    public function guardarBitacora(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $datos = $request->validate([
+            'forma_pago' => 'nullable|string|max:200',
+            'observaciones' => 'nullable|string|max:2000',
+        ]);
+        $mantenimiento->update(['bitacora_forma_pago' => $datos['forma_pago'] ?? null, 'bitacora_observaciones' => $datos['observaciones'] ?? null]);
+
+        return response()->json(['message' => 'Bitácora guardada.']);
+    }
+
+    /** Acta de entrega-recepción (expedientes de más de $10,000 con IVA). */
+    public function guardarActa(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $datos = $request->validate([
+            'fecha' => 'required|date',
+            'recibe' => 'required|string|max:200',
+            'entrega' => 'required|string|max:200',
+            'conceptos' => 'array|max:200',
+            'conceptos.*.marca' => 'nullable|string|max:150',
+            'conceptos.*.presentacion' => 'nullable|string|max:150',
+            'conceptos.*.garantia' => 'nullable|string|max:50',
+        ], [
+            'fecha.required' => 'Indica la fecha y hora de la entrega.',
+            'recibe.required' => 'Indica quién recibe por el municipio.',
+            'entrega.required' => 'Indica quién entrega por el proveedor.',
+        ]);
+
+        $mantenimiento->update([
+            'acta_fecha' => Carbon::parse($datos['fecha'], 'America/Mexico_City')->utc(),
+            'acta_recibe' => $datos['recibe'],
+            'acta_entrega' => $datos['entrega'],
+            'acta_conceptos' => array_values(array_map(fn ($c) => [
+                'marca' => $c['marca'] ?? null, 'presentacion' => $c['presentacion'] ?? null, 'garantia' => $c['garantia'] ?? null,
+            ], $datos['conceptos'] ?? [])),
+        ]);
+
+        return response()->json(['message' => 'Acta de entrega-recepción guardada.']);
+    }
+
+    /** 3. Sube una cotización (PDF o imagen) con su proveedor e importe. */
+    public function subirCotizacion(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $datos = $request->validate([
+            'proveedor' => 'required|string|max:250',
+            'importe' => 'required|numeric|min:0.01|max:99999999',
+            'archivo' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ], [
+            'proveedor.required' => 'Indica el proveedor que cotiza.',
+            'importe.required' => 'Indica el importe de la cotización (con IVA).',
+            'archivo.required' => 'Adjunta la cotización.',
+            'archivo.mimes' => 'La cotización debe ser PDF, JPG o PNG.',
+            'archivo.max' => 'La cotización no puede pesar más de 10 MB.',
+        ]);
+        $archivo = $request->file('archivo');
+        $ruta = $archivo->storeAs("taller/{$mantenimiento->id}",
+            now()->format('Ymd_His').'_'.preg_replace('/[^A-Za-z0-9._-]/', '_', $archivo->getClientOriginalName()), 'local');
+
+        $mantenimiento->cotizaciones()->create([
+            'proveedor' => mb_strtoupper(trim($datos['proveedor'])), 'importe' => $datos['importe'],
+            'archivo_path' => $ruta, 'archivo_nombre' => $archivo->getClientOriginalName(),
+            // La primera queda como elegida; después se cambia con "Elegir".
+            'elegida' => ! $mantenimiento->cotizaciones()->exists(), 'user_id' => $request->user()->id,
+        ]);
+
+        return response()->json(['message' => 'Cotización agregada.'], 201);
+    }
+
+    public function elegirCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion): JsonResponse
+    {
+        abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id, 404);
+        DB::transaction(function () use ($mantenimiento, $cotizacion) {
+            $mantenimiento->cotizaciones()->update(['elegida' => false]);
+            $cotizacion->update(['elegida' => true]);
+        });
+
+        return response()->json(['message' => "Cotización de {$cotizacion->proveedor} elegida."]);
+    }
+
+    public function borrarCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion): JsonResponse
+    {
+        abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id, 404);
+        Storage::disk('local')->delete($cotizacion->archivo_path);
+        $cotizacion->delete();
+        if ($cotizacion->elegida) {
+            $mantenimiento->cotizaciones()->first()?->update(['elegida' => true]);
+        }
+
+        return response()->json(['message' => 'Cotización eliminada.']);
+    }
+
+    public function archivoCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion)
+    {
+        abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id && Storage::disk('local')->exists($cotizacion->archivo_path), 404);
+
+        return Storage::disk('local')->response($cotizacion->archivo_path, $cotizacion->archivo_nombre);
+    }
+
+    /** PDF de un formato del expediente, idéntico al formato en papel del taller. */
+    public function pdf(VehiculoMantenimiento $mantenimiento, string $formato)
+    {
+        abort_unless(array_key_exists($formato, self::FORMATOS), 404);
+        $this->cargar($mantenimiento);
+        $nombre = str_replace('/', '-', $mantenimiento->folio_completo);
+
+        if ($formato === 'completo') {
+            return response($this->expedienteCompleto($mantenimiento), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => "inline; filename=\"expediente_{$nombre}.pdf\"",
+            ]);
+        }
+
+        return $this->pdfFormato($mantenimiento, $formato)->stream("{$formato}_{$nombre}.pdf");
+    }
+
+    private function pdfFormato(VehiculoMantenimiento $m, string $formato)
+    {
+        if ($formato === 'acta') {
+            abort_unless($m->requiereActa(), 422, 'El acta de entrega-recepción solo la llevan los expedientes de más de $10,000.');
+        }
+        $datos = ['m' => $m, 'v' => $m->vehiculo];
+        $papel = 'portrait';
+
+        if ($formato === 'solicitud' || $formato === 'diagnostico') {
+            $datos['vobo'] = Firmante::vigente('taller_vehicular', 'vobo', null, $m->diagnostico_fecha ?? $m->fecha_recepcion);
+            $datos['autoriza'] = $m->autoriza ?? Firmante::titular('taller_vehicular', $m->id_cat_egreso_unidad_administrativa, $m->fecha_recepcion)['nombre'];
+        }
+        if ($formato === 'bitacora') {
+            // Bitácora del vehículo: todos sus expedientes, del más antiguo al más reciente.
+            $datos['filas'] = VehiculoMantenimiento::where('vehiculo_id', $m->vehiculo_id)
+                ->with(['requisicion.ordenCompra.proveedor', 'requisicion.tbEgresoRequisicionDetalles'])
+                ->orderBy('fecha_recepcion')->orderBy('id')->get();
+            $datos['vobo'] = Firmante::vigente('taller_vehicular', 'vobo');
+            $datos['titular'] = Firmante::titular('taller_vehicular', $m->vehiculo?->id_cat_egreso_unidad_administrativa ?? $m->id_cat_egreso_unidad_administrativa);
+            $papel = 'landscape';
+        }
+        if ($formato === 'acta') {
+            [$costo, , $orden] = $m->costo();
+            $datos += ['orden' => $orden, 'costo' => $costo, 'letra' => NumeroALetras::pesos($costo), 'conceptos' => $this->conceptosActa($m)];
+        }
+
+        return Pdf::loadView("taller.{$formato}", $datos)->setPaper('letter', $papel);
+    }
+
+    /**
+     * Un solo PDF con todo el expediente en el orden del taller: solicitud, diagnóstico, cotizaciones, requisición,
+     * orden de compra, CLC, bitácora y acta. Lo que no existe todavía (o no se puede leer) se salta.
+     */
+    private function expedienteCompleto(VehiculoMantenimiento $m): string
+    {
+        $partes = [];
+        $agregar = function (string $titulo, callable $generar) use (&$partes) {
+            try {
+                $contenido = $generar();
+                if ($contenido) {
+                    $partes[] = [$titulo, $contenido];
+                }
+            } catch (HttpExceptionInterface) {
+                // Sin permiso o aún no disponible: no va en el expediente.
+            }
+        };
+
+        $agregar('Solicitud', fn () => $this->pdfFormato($m, 'solicitud')->output());
+        $agregar('Diagnóstico', fn () => $this->pdfFormato($m, 'diagnostico')->output());
+        foreach ($m->cotizaciones as $c) {
+            $agregar("Cotización {$c->proveedor}", fn () => $this->cotizacionComoPdf($c));
+        }
+        $req = $m->requisicion;
+        if ($req && $req->cancelada_at === null) {
+            $agregar('Requisición', fn () => app(RequisicionController::class)->pdf($req)->getContent());
+        }
+        $orden = $req?->ordenCompra;
+        if ($orden && ! $orden->cancelada_at) {
+            $agregar('Orden de compra', fn () => app(OrdenCompraController::class)->pdf($orden)->getContent());
+            if ($orden->clc_folio_completo && ! $orden->clc_cancelada_at) {
+                $agregar('CLC', fn () => app(OrdenCompraController::class)->clcPdf($orden)->getContent());
+            }
+        }
+        $agregar('Bitácora', fn () => $this->pdfFormato($m, 'bitacora')->output());
+        if ($m->requiereActa()) {
+            $agregar('Acta', fn () => $this->pdfFormato($m, 'acta')->output());
+        }
+
+        $pdf = new Fpdi;
+        $pdf->SetAutoPageBreak(false);
+        $omitidos = [];
+        foreach ($partes as [$titulo, $contenido]) {
+            try {
+                $paginas = $pdf->setSourceFile(StreamReader::createByString($contenido));
+                for ($i = 1; $i <= $paginas; $i++) {
+                    $tpl = $pdf->importPage($i);
+                    $tam = $pdf->getTemplateSize($tpl);
+                    $pdf->AddPage($tam['orientation'], [$tam['width'], $tam['height']]);
+                    $pdf->useTemplate($tpl);
+                }
+            } catch (Throwable) {
+                // PDF con compresión que la versión libre de FPDI no lee (p. ej. algunos escaneos): se avisa.
+                $omitidos[] = $titulo;
+            }
+        }
+        if ($omitidos) {
+            $pdf->AddPage('P', 'Letter');
+            $pdf->SetFont('Helvetica', 'B', 12);
+            $pdf->Cell(0, 10, mb_convert_encoding('Documentos que se anexan por separado', 'ISO-8859-1', 'UTF-8'), 0, 1);
+            $pdf->SetFont('Helvetica', '', 10);
+            foreach ($omitidos as $t) {
+                $pdf->MultiCell(0, 6, mb_convert_encoding("- {$t}: el archivo no se pudo unir; imprímelo desde el expediente.", 'ISO-8859-1', 'UTF-8'));
+            }
+        }
+
+        return $pdf->Output('S');
+    }
+
+    /** Cotización en PDF: si es imagen, se pone en una hoja carta. */
+    private function cotizacionComoPdf(VehiculoMantenimientoCotizacion $c): ?string
+    {
+        $disco = Storage::disk('local');
+        if (! $disco->exists($c->archivo_path)) {
+            return null;
+        }
+        $contenido = $disco->get($c->archivo_path);
+        if (str_ends_with(strtolower($c->archivo_path), '.pdf')) {
+            return $contenido;
+        }
+        $mime = str_ends_with(strtolower($c->archivo_path), '.png') ? 'image/png' : 'image/jpeg';
+        $html = '<html><body style="margin:0;text-align:center"><img src="data:'.$mime.';base64,'.base64_encode($contenido)
+            .'" style="max-width:100%;max-height:250mm"></body></html>';
+
+        return Pdf::loadHTML($html)->setPaper('letter')->output();
+    }
+
+    /**
+     * Conceptos del acta: los de la requisición (cantidad y descripción) con la marca, presentación y garantía
+     * capturadas por el taller (en el mismo orden).
+     *
+     * @return array<int, array{cantidad: mixed, descripcion: string, marca: ?string, presentacion: ?string, garantia: ?string}>
+     */
+    private function conceptosActa(VehiculoMantenimiento $m): array
+    {
+        $capturados = $m->acta_conceptos ?? [];
+
+        return ($m->requisicion?->tbEgresoRequisicionDetalles ?? collect())->values()
+            ->map(fn ($d, $i) => [
+                'cantidad' => is_numeric($d->cantidad) && fmod((float) $d->cantidad, 1) == 0 ? (int) $d->cantidad : $d->cantidad,
+                'descripcion' => (string) $d->descripcion,
+                'marca' => $capturados[$i]['marca'] ?? null,
+                'presentacion' => $capturados[$i]['presentacion'] ?? null,
+                'garantia' => $capturados[$i]['garantia'] ?? null,
+            ])->all();
+    }
+
+    private function cargar(VehiculoMantenimiento $m): void
+    {
+        $m->load(['vehiculo', 'unidadAdministrativa', 'departamento', 'cotizaciones',
+            'requisicion.catEgresoRequisicionEstado', 'requisicion.tbEgresoRequisicionDetalles', 'requisicion.ordenCompra.proveedor']);
+    }
+}

@@ -1,0 +1,361 @@
+@let d = datos();
+
+<div class="sieg-encabezado">
+  <div class="sieg-encabezado-texto">
+    <a routerLink="/vehiculos/mantenimientos" class="sieg-volver">← Mantenimiento</a>
+    <h4 class="sieg-titulo">
+      Expediente {{ d?.folio }}
+      @if (d) {
+        <span class="badge ms-1" [class]="d.estado === 'entregado' ? 'bg-light-success text-success' : 'bg-light-warning text-warning'">{{ d.estado_texto }}</span>
+      }
+    </h4>
+    @if (d) {
+      <p>{{ d.vehiculo.texto }} · {{ d.secretaria }}@if (d.departamento) { · {{ d.departamento }} }</p>
+    }
+  </div>
+  @if (d) {
+    <div>
+      <button type="button" class="btn btn-primary" [disabled]="ocupado() === 'pdf-completo'" (click)="pdf('completo')"
+        [appAccion]="ocupado() === 'pdf-completo' ? 'Generando…' : 'Expediente completo (PDF)'" icono="file-pdf"></button>
+    </div>
+  }
+</div>
+
+@if (mensaje(); as m) {
+  <div class="alert alert-{{ m.tipo }} alert-dismissible py-2" role="alert">
+    {{ m.texto }}
+    <button type="button" class="btn-close" aria-label="Cerrar" (click)="mensaje.set(null)"></button>
+  </div>
+}
+
+@if (d) {
+  <div class="row g-3">
+    <!-- Avance del expediente -->
+    <div class="col-lg-3">
+      <div class="card mb-3" style="position: sticky; top: 90px">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">Pasos</span>
+          <span class="badge bg-light-primary text-primary">{{ completos() }} de {{ pasos().length }}</span>
+        </div>
+        <ul class="list-group list-group-flush pasos">
+          @for (p of pasos(); track p.n) {
+            <li class="list-group-item list-group-item-action d-flex align-items-center" role="button" tabindex="0"
+              (click)="irA(p.ancla)" (keydown.enter)="irA(p.ancla)">
+              <span class="paso-num" [class.hecho]="p.hecho">{{ p.hecho ? '✓' : p.n }}</span>{{ p.nombre }}
+            </li>
+          }
+        </ul>
+        <div class="card-body py-2 small">
+          <div class="d-flex justify-content-between"><span class="text-muted">Costo</span><b>{{ money(d.costo) }}</b></div>
+          @if (d.requiere_acta) {
+            <div class="text-warning mt-1">Pasa de {{ money(d.monto_acta) }} con IVA: lleva acta de entrega-recepción.</div>
+          } @else {
+            <div class="text-muted mt-1">Hasta {{ money(d.monto_acta) }} con IVA no lleva acta de entrega-recepción.</div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-9">
+      <!-- Datos del vehículo -->
+      <div class="card mb-3">
+        <div class="card-body py-3">
+          <div class="row g-3 dato">
+            <div class="col-6 col-md-2"><small>No. Eco.</small><b>{{ d.vehiculo.numero_economico }}</b></div>
+            <div class="col-6 col-md-2"><small>Placas</small>{{ d.vehiculo.placas || '—' }}</div>
+            <div class="col-6 col-md-3"><small>Marca / línea</small>{{ d.vehiculo.marca }} {{ d.vehiculo.linea }}</div>
+            <div class="col-6 col-md-1"><small>Modelo</small>{{ d.vehiculo.modelo }}</div>
+            <div class="col-6 col-md-2"><small>Recibido</small>{{ d.fecha_recepcion | date: 'dd/MM/yyyy' }}</div>
+            <div class="col-6 col-md-2"><small>Kilometraje</small>{{ d.kilometraje ?? '—' }}</div>
+            <div class="col-md-2"><small>Tipo</small>{{ d.tipo_texto }}</div>
+            <div class="col-md-10"><small>Falla o servicio solicitado</small>{{ d.descripcion }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. Solicitud -->
+      <div class="card mb-3" id="paso-solicitud">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">1. Solicitud de reparación de unidad motriz
+            @if (d.folio_ucymv) { <span class="badge bg-light-secondary text-secondary ms-1">{{ d.folio_ucymv }}</span> }
+          </span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!d.pasos.solicitud" (click)="pdf('solicitud')"
+            appAccion="Imprimir solicitud" icono="printer" [conNombre]="true"></button>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted mb-3">La secretaría, el departamento, el vehículo, el kilometraje, el tipo y la descripción salen de la recepción en el taller.
+            Al guardar por primera vez se asigna el folio UCYMV.</p>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label small" for="s-sub">Subdirección</label>
+              <input id="s-sub" class="form-control form-control-sm" [(ngModel)]="solicitud.subdireccion" [disabled]="!d.puede_editar" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small" for="s-res">Resguardante</label>
+              <input id="s-res" class="form-control form-control-sm" [(ngModel)]="solicitud.resguardante" [disabled]="!d.puede_editar" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small" for="s-sol">Solicitante</label>
+              <input id="s-sol" class="form-control form-control-sm" [(ngModel)]="solicitud.solicitante" [disabled]="!d.puede_editar" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small" for="s-aut">Autoriza (titular del área solicitante)</label>
+              <input id="s-aut" class="form-control form-control-sm" [(ngModel)]="solicitud.autoriza" [disabled]="!d.puede_editar" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small" for="s-enl">Enlace administrativo (recibe para trámite)</label>
+              <input id="s-enl" class="form-control form-control-sm" [(ngModel)]="solicitud.enlace_administrativo" [disabled]="!d.puede_editar" />
+            </div>
+          </div>
+          @if (d.puede_editar) {
+            <div class="text-end mt-2">
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'solicitud'" (click)="guardar('solicitud')"
+                appAccion="Guardar solicitud" icono="check" [conNombre]="true"></button>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- 2. Diagnóstico -->
+      <div class="card mb-3" id="paso-diagnostico">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">2. Diagnóstico</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!d.pasos.diagnostico" (click)="pdf('diagnostico')"
+            appAccion="Imprimir hoja de diagnóstico" icono="printer" [conNombre]="true"></button>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-md-3">
+              <label class="form-label small" for="d-fecha">Fecha</label>
+              <input id="d-fecha" type="date" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'fecha')"
+                [min]="d.fecha_recepcion" [max]="hoy" [(ngModel)]="diagnostico.fecha" [disabled]="!d.puede_editar" />
+              <div class="invalid-feedback">{{ err('diagnostico', 'fecha') }}</div>
+            </div>
+            <div class="col-md-9">
+              <label class="form-label small" for="d-quien">Quién diagnostica la unidad</label>
+              <input id="d-quien" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'diagnostica')"
+                [(ngModel)]="diagnostico.diagnostica" [disabled]="!d.puede_editar" />
+              <div class="invalid-feedback">{{ err('diagnostico', 'diagnostica') }}</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small" for="d-diag">Diagnóstico de la unidad</label>
+              <textarea id="d-diag" rows="4" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'diagnostico')"
+                [(ngModel)]="diagnostico.diagnostico" [disabled]="!d.puede_editar"></textarea>
+              <div class="invalid-feedback">{{ err('diagnostico', 'diagnostico') }}</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small" for="d-nec">Para ello es necesario (refacciones o servicios)</label>
+              <textarea id="d-nec" rows="4" class="form-control form-control-sm" [(ngModel)]="diagnostico.necesario" [disabled]="!d.puede_editar"></textarea>
+            </div>
+          </div>
+          @if (d.puede_editar) {
+            <div class="text-end mt-2">
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'diagnostico'" (click)="guardar('diagnostico')"
+                appAccion="Guardar diagnóstico" icono="check" [conNombre]="true"></button>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- 3. Cotizaciones -->
+      <div class="card mb-3" id="paso-cotizaciones">
+        <div class="card-header py-2"><span class="fw-semibold">3. Cotizaciones de proveedores</span></div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-2">
+              <thead>
+                <tr><th>Proveedor</th><th class="text-end">Importe (con IVA)</th><th>Archivo</th><th></th><th></th></tr>
+              </thead>
+              <tbody>
+                @for (c of d.cotizaciones; track c.id) {
+                  <tr>
+                    <td>{{ c.proveedor }}</td>
+                    <td class="text-end text-nowrap">{{ money(c.importe) }}</td>
+                    <td><a href="javascript:void(0)" (click)="verCotizacion(c)">{{ c.archivo }}</a></td>
+                    <td>
+                      @if (c.elegida) {
+                        <span class="badge bg-light-success text-success">Elegida</span>
+                      } @else if (d.puede_editar) {
+                        <button type="button" class="btn btn-sm btn-outline-success" (click)="elegir(c)" appAccion="Elegir esta cotización" icono="check-circle"></button>
+                      }
+                    </td>
+                    <td class="text-end">
+                      @if (d.puede_editar) {
+                        <button type="button" class="btn btn-sm btn-outline-danger" (click)="borrar(c)" appAccion="Eliminar cotización" icono="delete"></button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="text-muted text-center py-3">Sin cotizaciones.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (d.puede_editar) {
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label small" for="c-prov">Proveedor</label>
+                <input id="c-prov" class="form-control form-control-sm" [class.is-invalid]="err('cotizacion', 'proveedor')" [(ngModel)]="cotizacion.proveedor" />
+                <div class="invalid-feedback">{{ err('cotizacion', 'proveedor') }}</div>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small" for="c-imp">Importe con IVA</label>
+                <input id="c-imp" type="number" min="0" step="0.01" class="form-control form-control-sm" [class.is-invalid]="err('cotizacion', 'importe')"
+                  [(ngModel)]="cotizacion.importe" />
+                <div class="invalid-feedback">{{ err('cotizacion', 'importe') }}</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small" for="c-arch">Archivo (PDF, JPG o PNG)</label>
+                <input #archivo id="c-arch" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-control form-control-sm"
+                  [class.is-invalid]="err('cotizacion', 'archivo')" (change)="elegirArchivo($event)" />
+                <div class="invalid-feedback">{{ err('cotizacion', 'archivo') }}</div>
+              </div>
+              <div class="col-md-2 text-end">
+                <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'cotizacion'" (click)="subirCotizacion(archivo)"
+                  appAccion="Agregar" icono="upload" [conNombre]="true"></button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- 4-6. Requisición, orden de compra y CLC -->
+      <div class="card mb-3" id="paso-compra">
+        <div class="card-header py-2"><span class="fw-semibold">4–6. Requisición, orden de compra y CLC</span></div>
+        <div class="card-body">
+          <table class="table table-sm align-middle mb-0">
+            <tbody>
+              <tr>
+                <th style="width: 160px">4. Requisición</th>
+                @if (d.requisicion; as r) {
+                  <td>
+                    <a [routerLink]="['/requisiciones', r.id]">{{ r.folio }}</a>
+                    <small class="ms-2" [class.text-danger]="r.cancelada" [class.text-muted]="!r.cancelada">{{ r.estado }}</small>
+                  </td>
+                  <td class="text-end text-nowrap">{{ money(r.total) }}</td>
+                  <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="r.cancelada" (click)="pdfSistema('requisicion')" appAccion="Imprimir requisición" icono="printer"></button>
+                  </td>
+                } @else {
+                  <td colspan="3" class="text-muted">
+                    Sin requisición.
+                    @if (d.puede_requisicion && d.estado === 'en_taller') {
+                      <a [routerLink]="['/requisiciones/nueva']" [queryParams]="{ mantenimiento: d.id }" class="btn btn-sm btn-outline-primary ms-2"
+                        appAccion="Hacer requisición" icono="file-add" [conNombre]="true"></a>
+                    }
+                  </td>
+                }
+              </tr>
+              <tr>
+                <th>5. Orden de compra</th>
+                @if (d.orden; as o) {
+                  <td>{{ o.folio }} <small class="text-muted ms-2">{{ o.fecha | date: 'dd/MM/yyyy' }} · {{ o.proveedor }}</small></td>
+                  <td class="text-end text-nowrap">{{ money(o.importe) }}</td>
+                  <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" (click)="pdfSistema('orden')" appAccion="Imprimir orden de compra" icono="printer"></button></td>
+                } @else {
+                  <td colspan="3" class="text-muted">Todavía no hay orden de compra.</td>
+                }
+              </tr>
+              <tr>
+                <th>6. CLC</th>
+                @if (d.orden?.clc; as clc) {
+                  <td colspan="2">{{ clc }}</td>
+                  <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" (click)="pdfSistema('clc')" appAccion="Imprimir CLC" icono="printer"></button></td>
+                } @else {
+                  <td colspan="3" class="text-muted">Todavía no hay CLC.</td>
+                }
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 7. Bitácora -->
+      <div class="card mb-3" id="paso-bitacora">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">7. Bitácora de mantenimiento o reparación</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="pdf('bitacora')" appAccion="Imprimir bitácora del vehículo" icono="printer" [conNombre]="true"></button>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted mb-3">La bitácora es del vehículo: lleva todos sus expedientes. Las fechas, el diagnóstico, las refacciones, el importe, el CFDI y el proveedor
+            salen del expediente y de la orden de compra. El paso queda completo cuando se entrega el vehículo{{ d.fecha_entrega ? ' (' + (d.fecha_entrega | date: 'dd/MM/yyyy') + ')' : '' }}.</p>
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label small" for="b-pago">Forma de pago (tarjeta, cheque/banco o vale)</label>
+              <input id="b-pago" class="form-control form-control-sm" [(ngModel)]="bitacora.forma_pago" [disabled]="!d.puede_editar" />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small" for="b-obs">Observaciones</label>
+              <input id="b-obs" class="form-control form-control-sm" [(ngModel)]="bitacora.observaciones" [disabled]="!d.puede_editar" />
+            </div>
+          </div>
+          @if (d.puede_editar) {
+            <div class="text-end mt-2">
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'bitacora'" (click)="guardar('bitacora')"
+                appAccion="Guardar bitácora" icono="check" [conNombre]="true"></button>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Acta de entrega-recepción (más de $10,000) -->
+      @if (d.requiere_acta) {
+        <div class="card mb-3" id="paso-acta">
+          <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">8. Acta de entrega-recepción (hoja de adquisiciones)</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!d.pasos.acta" (click)="pdf('acta')" appAccion="Imprimir acta" icono="printer" [conNombre]="true"></button>
+          </div>
+          <div class="card-body">
+            <p class="small text-muted mb-3">La requisición, la orden de compra, su fecha, el monto con letra y el proveedor salen del sistema.</p>
+            <div class="row g-2">
+              <div class="col-md-3">
+                <label class="form-label small" for="a-fecha">Fecha y hora de la entrega</label>
+                <input id="a-fecha" type="datetime-local" class="form-control form-control-sm" [class.is-invalid]="err('acta', 'fecha')"
+                  [(ngModel)]="acta.fecha" [disabled]="!d.puede_editar" />
+                <div class="invalid-feedback">{{ err('acta', 'fecha') }}</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small" for="a-recibe">Recibe por el municipio</label>
+                <input id="a-recibe" class="form-control form-control-sm" [class.is-invalid]="err('acta', 'recibe')" [(ngModel)]="acta.recibe" [disabled]="!d.puede_editar" />
+                <div class="invalid-feedback">{{ err('acta', 'recibe') }}</div>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small" for="a-entrega">Entrega por el proveedor</label>
+                <input id="a-entrega" class="form-control form-control-sm" [class.is-invalid]="err('acta', 'entrega')" [(ngModel)]="acta.entrega" [disabled]="!d.puede_editar" />
+                <div class="invalid-feedback">{{ err('acta', 'entrega') }}</div>
+              </div>
+            </div>
+            <div class="table-responsive mt-3">
+              <table class="table table-sm align-middle mb-0">
+                <thead>
+                  <tr><th>Cant.</th><th>Refacción o servicio</th><th style="width: 170px">Marca / modelo</th><th style="width: 140px">Presentación</th><th style="width: 110px">Garantía (días)</th></tr>
+                </thead>
+                <tbody>
+                  @for (c of acta.conceptos; track $index) {
+                    <tr>
+                      <td>{{ c.cantidad }}</td>
+                      <td>{{ c.descripcion }}</td>
+                      <td><input class="form-control form-control-sm" [attr.aria-label]="'Marca de ' + c.descripcion" [(ngModel)]="c.marca" [disabled]="!d.puede_editar" /></td>
+                      <td><input class="form-control form-control-sm" [attr.aria-label]="'Presentación de ' + c.descripcion" [(ngModel)]="c.presentacion" [disabled]="!d.puede_editar" /></td>
+                      <td><input class="form-control form-control-sm" [attr.aria-label]="'Garantía de ' + c.descripcion" [(ngModel)]="c.garantia" [disabled]="!d.puede_editar" /></td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5" class="text-muted text-center py-3">La requisición no tiene conceptos.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (d.puede_editar) {
+              <div class="text-end mt-2">
+                <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'acta'" (click)="guardar('acta')"
+                  appAccion="Guardar acta" icono="check" [conNombre]="true"></button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+} @else if (!mensaje()) {
+  <div class="text-center text-muted py-5">Cargando…</div>
+}

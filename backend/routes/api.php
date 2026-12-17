@@ -8,11 +8,12 @@ use App\Http\Controllers\Api\ClcController;
 use App\Http\Controllers\Api\CombustibleController;
 use App\Http\Controllers\Api\ContabilidadController;
 use App\Http\Controllers\Api\ContratoController;
-use App\Http\Controllers\Api\NominaController;
-use App\Http\Controllers\Api\NominaSecretariaController;
+use App\Http\Controllers\Api\ExpedienteTallerController;
 use App\Http\Controllers\Api\FacturaController;
 use App\Http\Controllers\Api\FondoLimiteController;
 use App\Http\Controllers\Api\ModificacionPresupuestalController;
+use App\Http\Controllers\Api\NominaController;
+use App\Http\Controllers\Api\NominaSecretariaController;
 use App\Http\Controllers\Api\OrdenCompraController;
 use App\Http\Controllers\Api\PadronController;
 use App\Http\Controllers\Api\PanelController;
@@ -138,6 +139,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'index'])->middleware('permission:vehiculos-mantenimiento');
     Route::post('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'store'])->middleware('permission:vehiculos-mantenimiento');
     Route::post('vehiculos/mantenimientos/{mantenimiento}/entregar', [VehiculoMantenimientoController::class, 'entregar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
+    // Expediente de reparación del taller: solicitud, diagnóstico, cotizaciones, bitácora, acta y sus PDF.
+    Route::whereNumber(['mantenimiento', 'cotizacion'])->prefix('vehiculos/mantenimientos/{mantenimiento}/expediente')->group(function () {
+        Route::get('', [ExpedienteTallerController::class, 'show'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
+        Route::get('pdf/{formato}', [ExpedienteTallerController::class, 'pdf'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
+        Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver');
+        Route::middleware('permission:vehiculos-mantenimiento')->group(function () {
+            Route::put('solicitud', [ExpedienteTallerController::class, 'guardarSolicitud']);
+            Route::put('diagnostico', [ExpedienteTallerController::class, 'guardarDiagnostico']);
+            Route::put('bitacora', [ExpedienteTallerController::class, 'guardarBitacora']);
+            Route::put('acta', [ExpedienteTallerController::class, 'guardarActa']);
+            Route::post('cotizaciones', [ExpedienteTallerController::class, 'subirCotizacion']);
+            Route::post('cotizaciones/{cotizacion}/elegir', [ExpedienteTallerController::class, 'elegirCotizacion']);
+            Route::delete('cotizaciones/{cotizacion}', [ExpedienteTallerController::class, 'borrarCotizacion']);
+        });
+    });
 
     // Tickets de soporte y notificaciones (SIEG: routes/web.php), con los mismos permisos.
     Route::get('tickets', [SupportTicketController::class, 'index'])->middleware('permission:tickets-index');

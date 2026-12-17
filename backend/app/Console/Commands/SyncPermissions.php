@@ -73,6 +73,7 @@ class SyncPermissions extends Command
             // Almacén: ver bandeja e inventario, registrar entradas y salidas; RM asigna la orden de compra al almacén.
             'almacen-index', 'almacen-entradas', 'almacen-salidas', 'ordenes-compra-almacen',
             'vehiculos-mantenimiento', // taller: recibir vehículos, hacer su requisición (a nombre de la secretaría de resguardo) y entregarlos
+            'vehiculos-expediente-ver', // consultar e imprimir el expediente de taller (solicitud, diagnóstico, cotizaciones, bitácora, acta) sin capturar
             'facturas-index', // pestaña Facturas: CFDI cargados, validación en el SAT y su trámite
             'clc-index', 'clc-recursos-materiales', 'clc-control-presupuestal', 'clc-sindicatura', 'clc-egresos',
             'clc-cancelar', // cancela la CLC según el paso: el área hasta que la recibe RM, RM hasta que la recibe CP, CP hasta que la recibe Sindicatura (Admin siempre)

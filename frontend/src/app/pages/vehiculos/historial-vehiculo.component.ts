@@ -95,7 +95,7 @@ const SITUACIONES: Record<Mantenimiento['situacion'], { texto: string; clase: st
               @for (m of d.mantenimientos; track m.id) {
                 <tr>
                   <td class="text-nowrap fw-semibold">
-                    {{ m.folio }}
+                    <a [routerLink]="['/vehiculos/mantenimientos', m.id, 'expediente']" (click)="activo.dismiss()">{{ m.folio }}</a>
                     <small class="d-block text-muted fw-normal">{{ m.estado }}</small>
                   </td>
                   <td class="text-nowrap">{{ m.fecha_recepcion | date: 'dd/MM/yyyy' }}</td>
