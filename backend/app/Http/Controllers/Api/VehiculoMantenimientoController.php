@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EgresoFuenteFinanciamiento;
+use App\Models\EgresoObjetoGasto;
 use App\Models\EgresoRequisicion;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\Vehiculo;
@@ -22,7 +24,21 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  */
 class VehiculoMantenimientoController extends Controller
 {
-    public const AGRUPACIONES = ['secretaria' => 'Secretaría', 'vehiculo' => 'Vehículo'];
+    public const AGRUPACIONES = [
+        'secretaria' => 'Secretaría', 'vehiculo' => 'Vehículo', 'partida' => 'Partida',
+        'fuente' => 'Fuente de financiamiento', 'partida_fuente' => 'Partida y fuente',
+    ];
+
+    /** Agrupaciones que reparten el costo entre los conceptos (partidas y fuentes) de la requisición. */
+    private const PRESUPUESTALES = ['partida', 'fuente', 'partida_fuente'];
+
+    private const SITUACIONES = [
+        'pagado' => 'Pagado', 'comprometido' => 'Comprometido', 'estimado' => 'Estimado',
+        'cancelado' => 'Cancelado', 'sin_requisicion' => 'Sin requisición',
+    ];
+
+    /** Encabezado de la 2.ª columna (subgrupo) en las agrupaciones que la llevan. */
+    private const SUBGRUPO = ['vehiculo' => 'Secretaría', 'partida_fuente' => 'Fuente de financiamiento'];
 
     private const FORMATO_IMPORTE = '#,##0.00;[Red]-#,##0.00';
 
@@ -182,13 +198,13 @@ class VehiculoMantenimientoController extends Controller
      */
     public function reporte(Request $request): JsonResponse
     {
-        [$filas, $filtros, $todas] = $this->datosReporte($request);
+        [$filas, $filtros, $todas, $totales] = $this->datosReporte($request);
 
         return response()->json([
             'filas' => $filas,
-            'totales' => collect(['servicios', 'preventivos', 'correctivos', 'pagado', 'comprometido', 'estimado', 'total'])
-                ->mapWithKeys(fn ($c) => [$c => round($filas->sum($c), 2)]),
+            'totales' => $totales,
             'agrupaciones' => self::AGRUPACIONES,
+            'subgrupo' => self::SUBGRUPO[$filtros['agrupar']] ?? null,
             'filtros' => $filtros,
             'unidades' => $todas ? EgresoUnidadAdministrativa::where('activo', true)->orderBy('clave')->get(['id_cat_egreso_unidad_administrativa as id', 'clave', 'nombre']) : [],
         ]);
@@ -197,20 +213,46 @@ class VehiculoMantenimientoController extends Controller
     public function reporteExcel(Request $request)
     {
         [$filas, $filtros] = $this->datosReporte($request);
-        $vehiculo = $filtros['agrupar'] === 'vehiculo';
-        // Por vehículo va su secretaría en la 2.ª columna y no la cuenta de vehículos: los importes quedan en 6 a 9.
-        $conteos = $vehiculo ? [3, 4, 5] : [2, 3, 4, 5];
+        $agrupar = $filtros['agrupar'];
+        $vehiculo = $agrupar === 'vehiculo';
+        $subgrupo = self::SUBGRUPO[$agrupar] ?? null;
+        // Con subgrupo (vehículo → secretaría, partida → fuente) va en la 2.ª columna; por vehículo no va la cuenta de
+        // vehículos. Los importes siempre quedan en las 4 últimas columnas.
+        $conteos = $subgrupo ? [3, 4, 5] : [2, 3, 4, 5];
+        if ($subgrupo && ! $vehiculo) {
+            $conteos[] = 6;
+        }
+        $primerImporte = max($conteos) + 1;
+        $importes = range($primerImporte, $primerImporte + 3);
         $libro = ExcelTabla::libro(
-            'Costo de mantenimiento vehicular por '.mb_strtolower(self::AGRUPACIONES[$filtros['agrupar']]),
-            $filtros['descripcion'],
-            [self::AGRUPACIONES[$filtros['agrupar']], ...($vehiculo ? ['Secretaría'] : []), 'Servicios', 'Preventivos', 'Correctivos', ...($vehiculo ? [] : ['Vehículos']),
-                'Pagado', 'Comprometido', 'Estimado', 'Total'],
-            $filas->map(fn ($f) => [$f['grupo'], ...($vehiculo ? [$f['secretaria']] : []), $f['servicios'], $f['preventivos'], $f['correctivos'],
+            'Costo de mantenimiento vehicular por '.mb_strtolower(self::AGRUPACIONES[$agrupar]),
+            $filtros['descripcion'].(in_array($agrupar, self::PRESUPUESTALES, true)
+                ? ' · Un servicio con varias partidas reparte su costo en proporción a cada concepto de la requisición.' : ''),
+            [$agrupar === 'partida_fuente' ? 'Partida' : self::AGRUPACIONES[$agrupar], ...($subgrupo ? [$subgrupo] : []), 'Servicios', 'Preventivos', 'Correctivos',
+                ...($vehiculo ? [] : ['Vehículos']), 'Pagado', 'Comprometido', 'Estimado', 'Total'],
+            $filas->map(fn ($f) => [$f['grupo'], ...($subgrupo ? [$f['subgrupo']] : []), $f['servicios'], $f['preventivos'], $f['correctivos'],
                 ...($vehiculo ? [] : [$f['vehiculos']]), $f['pagado'], $f['comprometido'], $f['estimado'], $f['total']]),
-            array_fill_keys($conteos, '#,##0') + array_fill_keys([6, 7, 8, 9], self::FORMATO_IMPORTE),
-            [...array_slice($conteos, 0, 3), 6, 7, 8, 9],
-            $vehiculo ? [40, 40, 11, 12, 12, 16, 16, 16, 16] : [48, 11, 12, 12, 11, 16, 16, 16, 16],
+            array_fill_keys($conteos, '#,##0') + array_fill_keys($importes, self::FORMATO_IMPORTE),
+            // Por partida o fuente un servicio puede estar en varias filas: ahí solo se suman los importes.
+            [...(in_array($agrupar, self::PRESUPUESTALES, true) ? [] : array_slice($conteos, 0, 3)), ...$importes],
+            [48, ...($subgrupo ? [40] : []), 11, 12, 12, ...($vehiculo ? [] : [11]), 16, 16, 16, 16],
         );
+
+        if (in_array($agrupar, self::PRESUPUESTALES, true)) {
+            // 2.ª hoja: cada servicio desglosado por partida y fuente, con la parte de su costo.
+            $desglose = ExcelTabla::libro(
+                'Desglose por servicio',
+                $filtros['descripcion'],
+                [$agrupar === 'fuente' ? 'Fuente de financiamiento' : 'Partida', ...($subgrupo ? [$subgrupo] : []), 'Folio', 'Folio UCYMV', 'Vehículo', 'Secretaría', 'Situación', '% del servicio', 'Importe'],
+                $filas->flatMap(fn ($f) => collect($f['desglose'])->map(fn ($d) => [$f['grupo'], ...($subgrupo ? [$f['subgrupo']] : []),
+                    $d['folio'], $d['folio_ucymv'], $d['vehiculo'], $d['secretaria'], $d['situacion'], $d['parte'] / 100, $d['costo']])),
+                [($subgrupo ? 8 : 7) => '0.0%', ($subgrupo ? 9 : 8) => self::FORMATO_IMPORTE],
+                [$subgrupo ? 9 : 8],
+                [48, ...($subgrupo ? [34] : []), 14, 16, 40, 34, 14, 11, 16],
+            );
+            $libro->addExternalSheet($desglose->getActiveSheet());
+            $libro->setActiveSheetIndex(0);
+        }
 
         return response()->streamDownload(
             fn () => (new Xlsx($libro))->save('php://output'),
@@ -343,35 +385,86 @@ class VehiculoMantenimientoController extends Controller
 
         $servicios = VehiculoMantenimiento::query()
             ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre',
-                'requisicion:id_tb_egreso_requisicion,total,cancelada_at', 'requisicion.ordenCompra'])
+                'requisicion:id_tb_egreso_requisicion,total,cancelada_at', 'requisicion.ordenCompra',
+                'requisicion.tbEgresoRequisicionDetalles:id_tb_egreso_requisicion_detalle,id_tb_egreso_requisicion,partida,fuente,cantidad,precio_unitario,total'])
             ->whereBetween('fecha_recepcion', [$desde, $hasta])
             ->when($unidad, fn ($q) => $q->whereIn('id_cat_egreso_unidad_administrativa', EgresoUnidadAdministrativa::idsMismaClave($unidad->id_cat_egreso_unidad_administrativa)))
             ->when($propias !== null, fn ($q) => $q->whereIn('id_cat_egreso_unidad_administrativa', $propias))
             ->get();
 
         $secretaria = fn (VehiculoMantenimiento $m) => $m->unidadAdministrativa ? trim($m->unidadAdministrativa->clave.' — '.$m->unidadAdministrativa->nombre) : 'SIN SECRETARÍA';
-        $filas = $servicios
-            ->groupBy(fn (VehiculoMantenimiento $m) => $agrupar === 'vehiculo' ? $m->vehiculo_id.'|'.$secretaria($m) : $secretaria($m))
-            ->map(function ($grupo) use ($agrupar, $secretaria) {
+
+        // Cada servicio se vuelve una o varias "piezas" con la parte de su costo que le toca a cada grupo. Por secretaría
+        // o vehículo es una sola pieza; por partida o fuente se reparte entre los conceptos de su requisición.
+        $piezas = $servicios->flatMap(function (VehiculoMantenimiento $m) use ($agrupar, $secretaria) {
+            [$costo, $situacion] = $m->costo();
+            $base = ['m' => $m, 'situacion' => $situacion];
+
+            return match ($agrupar) {
+                'vehiculo' => [[...$base, 'llave' => $m->vehiculo_id.'|'.$secretaria($m), 'grupo' => $m->textoVehiculo(),
+                    'subgrupo' => $secretaria($m), 'vehiculo_id' => $m->vehiculo_id, 'costo' => $costo]],
+                'secretaria' => [[...$base, 'llave' => $secretaria($m), 'grupo' => $secretaria($m), 'subgrupo' => null,
+                    'vehiculo_id' => null, 'costo' => $costo]],
+                default => $this->repartoPresupuestal($m)->map(fn ($p) => [...$base, 'vehiculo_id' => null, 'costo' => $costo * $p['parte'], 'parte' => $p['parte'],
+                    ...match ($agrupar) {
+                        'partida' => ['llave' => $p['partida'], 'grupo' => $this->nombrePartida($p['partida']), 'subgrupo' => null],
+                        'fuente' => ['llave' => $p['fuente'], 'grupo' => $this->nombreFuente($p['fuente']), 'subgrupo' => null],
+                        default => ['llave' => $p['partida'].'|'.$p['fuente'], 'grupo' => $this->nombrePartida($p['partida']),
+                            'subgrupo' => $this->nombreFuente($p['fuente'])],
+                    }]),
+            };
+        });
+
+        $filas = $piezas->groupBy('llave')
+            ->map(function (Collection $grupo) use ($secretaria, $agrupar) {
                 $primero = $grupo->first();
-                $costos = $grupo->map(fn (VehiculoMantenimiento $m) => $m->costo());
-                $suma = fn (string $situacion) => round($costos->where(1, $situacion)->sum(0), 2);
+                // Un servicio repartido en varios conceptos de la misma partida cuenta una vez.
+                $mantenimientos = $grupo->pluck('m')->unique('id');
+                $suma = fn (string $situacion) => round($grupo->where('situacion', $situacion)->sum('costo'), 2);
 
                 return [
-                    'grupo' => $agrupar === 'vehiculo' ? $primero->textoVehiculo() : $secretaria($primero),
-                    'vehiculo_id' => $agrupar === 'vehiculo' ? $primero->vehiculo_id : null,
-                    'secretaria' => $secretaria($primero),
-                    'servicios' => $grupo->count(),
-                    'preventivos' => $grupo->where('tipo', 'preventivo')->count(),
-                    'correctivos' => $grupo->where('tipo', 'correctivo')->count(),
-                    'vehiculos' => $grupo->pluck('vehiculo_id')->unique()->count(),
+                    'grupo' => $primero['grupo'],
+                    'subgrupo' => $primero['subgrupo'],
+                    'vehiculo_id' => $primero['vehiculo_id'],
+                    'secretaria' => $secretaria($primero['m']),
+                    'servicios' => $mantenimientos->count(),
+                    'preventivos' => $mantenimientos->where('tipo', 'preventivo')->count(),
+                    'correctivos' => $mantenimientos->where('tipo', 'correctivo')->count(),
+                    'vehiculos' => $mantenimientos->pluck('vehiculo_id')->unique()->count(),
                     'pagado' => $suma('pagado'),
                     'comprometido' => $suma('comprometido'),
                     'estimado' => $suma('estimado'),
-                    'total' => round($costos->sum(0), 2),
+                    'total' => round($grupo->sum('costo'), 2),
+                    // Por partida o fuente: qué servicios forman la fila y qué parte de su costo le toca.
+                    'desglose' => in_array($agrupar, self::PRESUPUESTALES, true) ? $grupo->groupBy(fn ($p) => $p['m']->id)
+                        ->map(function (Collection $ps) use ($secretaria) {
+                            $m = $ps->first()['m'];
+
+                            return [
+                                'id' => $m->id,
+                                'folio' => $m->folio_completo,
+                                'folio_ucymv' => $m->folioUcymv(),
+                                'vehiculo' => $m->textoVehiculo(),
+                                'secretaria' => $secretaria($m),
+                                'situacion' => self::SITUACIONES[$ps->first()['situacion']] ?? $ps->first()['situacion'],
+                                'parte' => round($ps->sum('parte') * 100, 1),
+                                'costo' => round($ps->sum('costo'), 2),
+                            ];
+                        })->sortByDesc('costo')->values() : null,
                 ];
             })
             ->sortByDesc('total')->values();
+
+        // Totales sobre los servicios (no sobre las filas): un servicio con dos partidas no se cuenta dos veces.
+        $costos = $servicios->map(fn (VehiculoMantenimiento $m) => $m->costo());
+        $totales = [
+            'servicios' => $servicios->count(),
+            'preventivos' => $servicios->where('tipo', 'preventivo')->count(),
+            'correctivos' => $servicios->where('tipo', 'correctivo')->count(),
+            'vehiculos' => $servicios->pluck('vehiculo_id')->unique()->count(),
+            ...collect(['pagado', 'comprometido', 'estimado'])->mapWithKeys(fn ($s) => [$s => round($costos->where(1, $s)->sum(0), 2)]),
+            'total' => round($costos->sum(0), 2),
+        ];
 
         return [$filas, [
             'desde' => $desde,
@@ -380,6 +473,63 @@ class VehiculoMantenimientoController extends Controller
             'unidad' => $unidad?->id_cat_egreso_unidad_administrativa,
             'descripcion' => 'Del '.date('d/m/Y', strtotime($desde)).' al '.date('d/m/Y', strtotime($hasta)).' · '
                 .($unidad ? trim($unidad->clave.' '.$unidad->nombre) : ($propias === null ? 'Todas las secretarías' : 'Tu secretaría')),
-        ], $propias === null];
+        ], $propias === null, $totales];
     }
+
+    /**
+     * Partes del costo de un servicio por partida y fuente, según los conceptos de su requisición: cada concepto pesa
+     * lo que importa (si la requisición no tiene importes, todos pesan igual). Sin requisición o sin conceptos va a
+     * "sin partida / sin fuente". Las partes suman 1.
+     *
+     * @return Collection<int, array{partida: string, fuente: string, parte: float}>
+     */
+    private function repartoPresupuestal(VehiculoMantenimiento $m): Collection
+    {
+        $detalles = $m->requisicion?->tbEgresoRequisicionDetalles ?? collect();
+        if ($detalles->isEmpty()) {
+            return collect([['partida' => '', 'fuente' => '', 'parte' => 1.0]]);
+        }
+        $importe = fn ($d) => max(0.0, (float) ($d->total ?: (float) $d->cantidad * (float) $d->precio_unitario));
+        $suma = $detalles->sum($importe);
+
+        return $detalles
+            ->groupBy(fn ($d) => trim((string) $d->partida).'|'.trim((string) $d->fuente))
+            ->map(function (Collection $g, string $llave) use ($importe, $suma, $detalles) {
+                [$partida, $fuente] = explode('|', $llave);
+
+                return ['partida' => $partida, 'fuente' => $fuente,
+                    'parte' => $suma > 0 ? $g->sum($importe) / $suma : $g->count() / $detalles->count()];
+            })
+            ->values();
+    }
+
+    /** "3551 — MANTENIMIENTO Y CONSERVACIÓN DE VEHÍCULOS…" (nombre del objeto del gasto). */
+    private function nombrePartida(string $clave): string
+    {
+        if ($clave === '') {
+            return 'SIN PARTIDA (sin requisición)';
+        }
+        $this->partidas ??= EgresoObjetoGasto::pluck('nombre', 'clave')->all();
+        $nombre = trim(preg_replace('/\s+/', ' ', (string) ($this->partidas[$clave] ?? '')), ' .');
+
+        return $nombre !== '' ? "{$clave} — {$nombre}" : $clave;
+    }
+
+    /** "111 — RECAUDACIÓN DEL MUNICIPIO" (catálogo de fuentes de financiamiento). */
+    private function nombreFuente(string $clave): string
+    {
+        if ($clave === '') {
+            return 'SIN FUENTE (sin requisición)';
+        }
+        $this->fuentes ??= EgresoFuenteFinanciamiento::pluck('nombre', 'clave')->all();
+        $nombre = trim((string) ($this->fuentes[$clave] ?? ''));
+
+        return $nombre !== '' ? "{$clave} — {$nombre}" : $clave;
+    }
+
+    /** @var array<string, string>|null clave => nombre, se cargan una vez por petición. */
+    private ?array $partidas = null;
+
+    /** @var array<string, string>|null */
+    private ?array $fuentes = null;
 }
