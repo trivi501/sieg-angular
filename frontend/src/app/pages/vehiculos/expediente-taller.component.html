@@ -40,7 +40,7 @@
   </div>
 } @else if (d?.estado === 'aprobado') {
   <div class="alert alert-info py-2 d-flex align-items-center justify-content-between">
-    <span>Solicitud aprobada: el área debe llevar el vehículo el <b>{{ d!.fecha_programada_texto }}</b>. Mientras llega ya se puede diagnosticar, cotizar y hacer la requisición y la orden de compra.</span>
+    <span>Solicitud aprobada: el área debe llevar el vehículo el <b>{{ d!.fecha_programada_texto }}</b>. Mientras llega ya se puede diagnosticar, cotizar y hacer la requisición; la orden de compra la genera Recursos Materiales.</span>
     @if (d!.puede_recibir) {
       <a routerLink="/vehiculos/mantenimientos" class="btn btn-sm btn-success" appAccion="Ir a recibirlo" icono="car" [conNombre]="true"></a>
     }
@@ -283,6 +283,7 @@
       <div class="card mb-3" id="paso-cotizaciones">
         <div class="card-header py-2"><span class="fw-semibold">3. Cotizaciones de proveedores</span></div>
         <div class="card-body">
+          <p class="small text-muted mb-2">El taller sube las cotizaciones; Recursos Materiales elige una al generar la orden de compra.</p>
           <div class="table-responsive">
             <table class="table table-sm align-middle mb-2">
               <thead>
@@ -296,13 +297,11 @@
                     <td><a href="javascript:void(0)" (click)="verCotizacion(c)">{{ c.archivo }}</a></td>
                     <td>
                       @if (c.elegida) {
-                        <span class="badge bg-light-success text-success">Elegida</span>
-                      } @else if (d.puede_editar) {
-                        <button type="button" class="btn btn-sm btn-outline-success" (click)="elegir(c)" appAccion="Elegir esta cotización" icono="check-circle"></button>
+                        <span class="badge bg-light-success text-success">Elegida para la orden</span>
                       }
                     </td>
                     <td class="text-end">
-                      @if (d.puede_editar) {
+                      @if (d.puede_editar && !c.elegida) {
                         <button type="button" class="btn btn-sm btn-outline-danger" (click)="borrar(c)" appAccion="Eliminar cotización" icono="delete"></button>
                       }
                     </td>

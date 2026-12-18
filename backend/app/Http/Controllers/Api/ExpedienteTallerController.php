@@ -368,39 +368,29 @@ class ExpedienteTallerController extends Controller
         $mantenimiento->cotizaciones()->create([
             'proveedor' => mb_strtoupper(trim($datos['proveedor'])), 'importe' => $datos['importe'],
             'archivo_path' => $ruta, 'archivo_nombre' => $archivo->getClientOriginalName(),
-            // La primera queda como elegida; después se cambia con "Elegir".
-            'elegida' => ! $mantenimiento->cotizaciones()->exists(), 'user_id' => $request->user()->id,
+            // La elige Recursos Materiales al generar la orden de compra.
+            'elegida' => false, 'user_id' => $request->user()->id,
         ]);
 
         return response()->json(['message' => 'Cotización agregada.'], 201);
     }
 
-    public function elegirCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion): JsonResponse
-    {
-        abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id, 404);
-        DB::transaction(function () use ($mantenimiento, $cotizacion) {
-            $mantenimiento->cotizaciones()->update(['elegida' => false]);
-            $cotizacion->update(['elegida' => true]);
-        });
-
-        return response()->json(['message' => "Cotización de {$cotizacion->proveedor} elegida."]);
-    }
-
     public function borrarCotizacion(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion): JsonResponse
     {
         abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id, 404);
+        abort_if($cotizacion->elegida, 422, 'Recursos Materiales ya eligió esta cotización para la orden de compra: no se puede eliminar.');
         Storage::disk('local')->delete($cotizacion->archivo_path);
         $cotizacion->delete();
-        if ($cotizacion->elegida) {
-            $mantenimiento->cotizaciones()->first()?->update(['elegida' => true]);
-        }
 
         return response()->json(['message' => 'Cotización eliminada.']);
     }
 
     public function archivoCotizacion(Request $request, VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoCotizacion $cotizacion)
     {
-        $this->autorizarConsulta($request, $mantenimiento);
+        // Recursos Materiales las consulta para elegir una al generar la orden de compra.
+        if (! $request->user()->can('ordenes-compra-create')) {
+            $this->autorizarConsulta($request, $mantenimiento);
+        }
         abort_unless($cotizacion->vehiculo_mantenimiento_id === $mantenimiento->id && Storage::disk('local')->exists($cotizacion->archivo_path), 404);
 
         return Storage::disk('local')->response($cotizacion->archivo_path, $cotizacion->archivo_nombre);

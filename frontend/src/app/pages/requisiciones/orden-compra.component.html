@@ -215,6 +215,26 @@
         <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
       }
 
+      @if (tipo === 'generar' && cotizaciones().length) {
+        <div class="mb-3">
+          <span class="form-label d-block">Cotización del taller <span class="text-danger">*</span></span>
+          <small class="text-muted d-block mb-2">Mantenimiento {{ d().mantenimiento!.folio }}: el taller subió estas cotizaciones; elige con cuál se hace la orden.</small>
+          <div class="list-group" [class.border]="errores()['cotizacion_id']" [class.border-danger]="errores()['cotizacion_id']">
+            @for (c of cotizaciones(); track c.id) {
+              <label class="list-group-item d-flex align-items-center gap-2">
+                <input class="form-check-input m-0" type="radio" name="cotizacion" [checked]="cotizacionId === c.id" (change)="elegirCotizacion(c)" />
+                <span class="flex-grow-1">{{ c.proveedor }}</span>
+                <span class="text-nowrap">{{ money(c.importe) }}</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="verCotizacion(c); $event.preventDefault()" appAccion="Ver cotización" icono="eye"></button>
+              </label>
+            }
+          </div>
+          @if (errores()['cotizacion_id']) {
+            <div class="text-danger small mt-1">{{ errores()['cotizacion_id'] }}</div>
+          }
+        </div>
+      }
+
       @if (tipo === 'generar' || tipo === 'proveedor') {
         <label class="form-label" for="proveedor">Proveedor</label>
         <select id="proveedor" class="form-select" [(ngModel)]="proveedorId" [class.is-invalid]="errores()['proveedor_id']">

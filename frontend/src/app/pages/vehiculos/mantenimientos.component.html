@@ -2,7 +2,7 @@
   <div class="sieg-encabezado-texto">
     <h4 class="sieg-titulo">Mantenimiento vehicular</h4>
     <p class="text-muted small mb-0">
-      Cada área solicita la reparación; el taller la aprueba y agenda cuándo llevar el vehículo (o la revoca: no procede). Con la solicitud aprobada ya se cotiza y se hacen requisición y orden de compra; al llegar el vehículo se recibe con sus fotos y al terminar se entrega. En una urgencia se recibe sin solicitud del área.
+      Cada área solicita la reparación; el taller la aprueba y agenda cuándo llevar el vehículo (o la revoca: no procede). Con la solicitud aprobada ya se cotiza y se hace la requisición (la orden de compra la genera Recursos Materiales con la cotización que elija); al llegar el vehículo se recibe con sus fotos y al terminar se entrega. En una urgencia se recibe sin solicitud del área.
     </p>
   </div>
   <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="abrirRecibir()" appAccion="Recibir sin solicitud" icono="plus"></button>
@@ -324,7 +324,7 @@
       <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
     </div>
     <div class="modal-body">
-      <p class="small text-muted">{{ s.vehiculo }} · {{ s.secretaria }}. Al aprobarla se avisa al área el día y la hora en que debe llevar el vehículo; desde ahora ya puedes cotizar y hacer la requisición y la orden de compra.</p>
+      <p class="small text-muted">{{ s.vehiculo }} · {{ s.secretaria }}. Al aprobarla se avisa al área el día y la hora en que debe llevar el vehículo; desde ahora ya puedes cotizar y hacer la requisición; la orden de compra la genera Recursos Materiales.</p>
       @if (errores()['_general']) {
         <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
       }

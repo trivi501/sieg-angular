@@ -153,7 +153,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::whereNumber(['mantenimiento', 'cotizacion', 'foto'])->prefix('vehiculos/mantenimientos/{mantenimiento}/expediente')->group(function () {
         Route::get('', [ExpedienteTallerController::class, 'show'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::get('pdf/{formato}', [ExpedienteTallerController::class, 'pdf'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
-        Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
+        Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar|ordenes-compra-create');
         Route::get('fotos/{foto}', [ExpedienteTallerController::class, 'archivoFoto'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::middleware('permission:vehiculos-mantenimiento')->group(function () {
             Route::put('solicitud', [ExpedienteTallerController::class, 'guardarSolicitud']);
@@ -161,7 +161,6 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('bitacora', [ExpedienteTallerController::class, 'guardarBitacora']);
             Route::put('acta', [ExpedienteTallerController::class, 'guardarActa']);
             Route::post('cotizaciones', [ExpedienteTallerController::class, 'subirCotizacion']);
-            Route::post('cotizaciones/{cotizacion}/elegir', [ExpedienteTallerController::class, 'elegirCotizacion']);
             Route::delete('cotizaciones/{cotizacion}', [ExpedienteTallerController::class, 'borrarCotizacion']);
             Route::post('fotos', [ExpedienteTallerController::class, 'subirFotos']);
             Route::delete('fotos/{foto}', [ExpedienteTallerController::class, 'borrarFoto']);

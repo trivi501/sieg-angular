@@ -290,10 +290,6 @@ export class ExpedienteTallerComponent {
     });
   }
 
-  elegir(c: Expediente['cotizaciones'][number]): void {
-    this.enviar('cotizacion', this.http.post<{ message: string }>(`${this.api}/cotizaciones/${c.id}/elegir`, {}));
-  }
-
   async borrar(c: Expediente['cotizaciones'][number]): Promise<void> {
     if (await this.dialogo.confirmar(`¿Eliminar la cotización de ${c.proveedor} (${money(c.importe)})?`, { peligro: true })) {
       this.enviar('cotizacion', this.http.delete<{ message: string }>(`${this.api}/cotizaciones/${c.id}`));

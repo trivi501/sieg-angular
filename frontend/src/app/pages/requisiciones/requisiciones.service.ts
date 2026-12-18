@@ -103,6 +103,14 @@ export interface PartidaValidada {
   suficiente: boolean;
 }
 
+export interface CotizacionTaller {
+  id: number;
+  proveedor: string;
+  importe: number;
+  archivo_nombre: string;
+  elegida: boolean;
+}
+
 export interface DetalleRequisicion {
   requisicion: {
     id: number;
@@ -179,7 +187,14 @@ export interface DetalleRequisicion {
       pdf: boolean;
     } | null;
     xml_uuid_cancelado: string | null;
-    refacturas: { fecha: string | null; usuario: string | null; factura: string; clc_anterior: string | null; clc_nueva: string | null; motivo: string }[];
+    refacturas: {
+      fecha: string | null;
+      usuario: string | null;
+      factura: string;
+      clc_anterior: string | null;
+      clc_nueva: string | null;
+      motivo: string;
+    }[];
     clc: string | null;
     clc_fecha: string | null;
     clc_estado: string | null;
@@ -189,14 +204,29 @@ export interface DetalleRequisicion {
     pago_fecha: string | null;
     pago_forma: string | null;
     pago_referencia: string | null;
-    movimientos: { fecha: string | null; accion: string; estado: string; usuario: string | null; relacion: string | null; observaciones: string | null }[];
+    movimientos: {
+      fecha: string | null;
+      accion: string;
+      estado: string;
+      usuario: string | null;
+      relacion: string | null;
+      observaciones: string | null;
+    }[];
     almacen_asignada_at: string | null;
     cancelada: boolean;
     cancelada_at: string | null;
     motivo_cancelacion: string | null;
   } | null;
   motivoNoCancelarClc: string | null;
-  mantenimiento: { folio: string; vehiculo: string; area: string | null; estado: string } | null;
+  mantenimiento: {
+    id: number;
+    folio: string;
+    vehiculo: string;
+    area: string | null;
+    estado: string;
+    /** Las sube el taller; Recursos Materiales elige una al generar la orden de compra. */
+    cotizaciones: CotizacionTaller[];
+  } | null;
   modificaciones: { id: number; folio_completo: string; tipo: string; estado: string; importe: number }[];
   puede: Record<
     | 'editar'
@@ -277,9 +307,27 @@ export interface DetalleGasto {
     importe: number;
     suficiencia_fecha: string | null;
     cancelada_at: string | null;
-    orden: { folio: string; proveedor: string | null; factura: string | null; clc: string | null; clc_estado: string | null; pago_fecha: string | null; cancelada: boolean } | null;
+    orden: {
+      folio: string;
+      proveedor: string | null;
+      factura: string | null;
+      clc: string | null;
+      clc_estado: string | null;
+      pago_fecha: string | null;
+      cancelada: boolean;
+    } | null;
   }[];
-  modificaciones: { id: number; folio: string; tipo: string; estado: string; lado: string; contraparte: string | null; mes: string | null; importe: number; fecha: string | null }[];
+  modificaciones: {
+    id: number;
+    folio: string;
+    tipo: string;
+    estado: string;
+    lado: string;
+    contraparte: string | null;
+    mes: string | null;
+    importe: number;
+    fecha: string | null;
+  }[];
 }
 
 export interface ProveedorOrden {
@@ -359,8 +407,18 @@ export class RequisicionesService {
     return this.http.post<Mensaje & { id: number }>(`${this.api}/catalogos/proveedores`, { nombre, rfc, activo: true, compra_unica: true });
   }
 
-  generarOrden(requisicion: number, datos: { proveedor_id: number | null; fecha: string; observaciones: string }) {
+  generarOrden(
+    requisicion: number,
+    datos: { proveedor_id: number | null; fecha: string; observaciones: string; cotizacion_id?: number | null }
+  ) {
     return this.http.post<Mensaje & { id: number }>(`${this.api}/requisiciones/${requisicion}/orden-compra`, datos);
+  }
+
+  /** Archivo de una cotización que subió el taller (PDF o imagen). */
+  archivoCotizacion(mantenimiento: number, cotizacion: number) {
+    return this.http.get(`${this.api}/vehiculos/mantenimientos/${mantenimiento}/expediente/cotizaciones/${cotizacion}/archivo`, {
+      responseType: 'blob'
+    });
   }
 
   /** Acciones de la orden: proveedor, fecha, verificar-sat, refacturar, cancelar. */

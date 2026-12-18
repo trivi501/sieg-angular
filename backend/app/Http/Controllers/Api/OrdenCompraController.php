@@ -121,7 +121,7 @@ class OrdenCompraController extends Controller
 
     public function store(Request $request, EgresoRequisicion $requisicion): JsonResponse
     {
-        $this->exigirComprasOTaller($requisicion);
+        $this->exigirRecursosMateriales();
         if ($requisicion->suficiencia !== true || (int) $requisicion->id_cat_egreso_requisicion_estado !== EgresoRequisicion::COMPROMETIDA) {
             abort(403, 'Solo se genera orden de compra para requisiciones comprometidas (con suficiencia presupuestal).');
         }
@@ -130,18 +130,31 @@ class OrdenCompraController extends Controller
             return $this->error('Esta requisición ya tiene orden de compra.');
         }
 
+        // Mantenimiento vehicular: el taller subió las cotizaciones y aquí Recursos Materiales elige una.
+        $mantenimiento = VehiculoMantenimiento::where('id_tb_egreso_requisicion', $requisicion->id_tb_egreso_requisicion)->first();
+        $conCotizaciones = $mantenimiento?->cotizaciones()->exists() ?? false;
+
         $validated = $request->validate([
             'proveedor_id' => ['required', 'integer', 'exists:proveedores,id'],
             'fecha' => 'required|date',
             'observaciones' => 'nullable|string|max:3000',
-        ], [], ['proveedor_id' => 'proveedor']);
+            'cotizacion_id' => [$conCotizaciones ? 'required' : 'nullable', 'integer'],
+        ], ['cotizacion_id.required' => 'Elige la cotización del taller con la que se hace la orden.'], ['proveedor_id' => 'proveedor']);
+
+        $cotizacion = null;
+        if ($conCotizaciones) {
+            $cotizacion = $mantenimiento->cotizaciones()->whereKey($validated['cotizacion_id'])->first();
+            if (! $cotizacion) {
+                throw ValidationException::withMessages(['cotizacion_id' => 'Esa cotización no es de este mantenimiento.']);
+            }
+        }
 
         $proveedor = Proveedor::findOrFail($validated['proveedor_id']);
         if ($impedimento = $proveedor->impedimentoParaOrden()) {
             throw ValidationException::withMessages(['proveedor_id' => $impedimento]);
         }
 
-        $orden = DB::transaction(function () use ($requisicion, $validated, $proveedor) {
+        $orden = DB::transaction(function () use ($requisicion, $validated, $proveedor, $mantenimiento, $cotizacion) {
             $año = (int) date('Y', strtotime($validated['fecha']));
             // Los apoyos sin factura (AP-…) llevan su propia numeración.
             $folio = (OrdenCompra::where('sin_factura', false)->where('año', $año)->lockForUpdate()->max('folio') ?? 0) + 1;
@@ -158,7 +171,12 @@ class OrdenCompraController extends Controller
                 'user_id' => auth()->id(),
             ]);
 
-            $this->bitacora($requisicion, EgresoRequisicion::CON_ORDEN_COMPRA, "Orden de compra {$orden->folio_completo} generada para {$proveedor->nombre} por $".number_format($orden->importe, 2).'.');
+            if ($cotizacion) {
+                $mantenimiento->cotizaciones()->update(['elegida' => false]);
+                $cotizacion->update(['elegida' => true]);
+            }
+            $this->bitacora($requisicion, EgresoRequisicion::CON_ORDEN_COMPRA, "Orden de compra {$orden->folio_completo} generada para {$proveedor->nombre} por $".number_format($orden->importe, 2)
+                .($cotizacion ? " con la cotización del taller de {$cotizacion->proveedor} ($".number_format($cotizacion->importe, 2).').' : '.'));
 
             return $orden;
         });
@@ -172,7 +190,7 @@ class OrdenCompraController extends Controller
      */
     public function cambiarProveedor(Request $request, OrdenCompra $ordenCompra): JsonResponse
     {
-        $this->exigirComprasOTaller($ordenCompra->requisicion);
+        $this->exigirRecursosMateriales();
         if ($ordenCompra->cancelada_at) {
             return $this->error('La orden de compra está cancelada.');
         }
@@ -747,9 +765,16 @@ class OrdenCompraController extends Controller
      * revisaban el área). Generar la CLC ($soloArea) es del área, Admin o Recursos Materiales, como en SIEG.
      */
     /**
-     * Generar la orden, cambiar proveedor y cargar la factura: Recursos Materiales (ordenes-compra-create) o,
-     * en las requisiciones de mantenimiento vehicular, el taller.
+     * Generar la orden de compra y cambiar el proveedor: solo Recursos Materiales (ordenes-compra-create), también en
+     * las de mantenimiento vehicular: el taller la envía y Recursos Materiales elige al proveedor.
      */
+    private function exigirRecursosMateriales(): void
+    {
+        abort_unless(auth()->user()->can('ordenes-compra-create'), 403,
+            'La orden de compra la hace Recursos Materiales: ahí se elige al proveedor.');
+    }
+
+    /** Cargar la factura (XML y PDF): Recursos Materiales (ordenes-compra-create) o, en las de mantenimiento vehicular, el taller. */
     private function exigirComprasOTaller(?EgresoRequisicion $requisicion): void
     {
         $user = auth()->user();

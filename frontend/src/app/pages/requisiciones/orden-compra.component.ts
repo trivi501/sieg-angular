@@ -8,7 +8,7 @@ import { Observable } from 'rxjs';
 
 import { erroresDe } from 'src/app/core/api';
 import { money } from 'src/app/core/formato';
-import { DetalleRequisicion, ProveedorOrden, RequisicionesService, abrirBlob } from './requisiciones.service';
+import { CotizacionTaller, DetalleRequisicion, ProveedorOrden, RequisicionesService, abrirBlob } from './requisiciones.service';
 import { AccionComponent } from 'src/app/shared/accion.component';
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
 
@@ -92,6 +92,32 @@ export class OrdenCompraComponent {
 
   proveedorElegido = computed(() => this.proveedores().find((p) => p.id === this.proveedorId));
 
+  /** Mantenimiento vehicular: cotizaciones que subió el taller; Recursos Materiales elige una al generar la orden. */
+  cotizaciones = computed(() => this.d().mantenimiento?.cotizaciones ?? []);
+  cotizacionId: number | null = null;
+
+  elegirCotizacion(c: CotizacionTaller): void {
+    this.cotizacionId = c.id;
+    // Si el proveedor de la cotización está en el padrón (mismo nombre), queda seleccionado.
+    const limpio = (t: string) =>
+      t
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^A-Z0-9]/gi, '')
+        .toUpperCase();
+    const igual = this.proveedores().find((p) => !p.vencido && limpio(p.nombre) === limpio(c.proveedor));
+    if (igual) {
+      this.proveedorId = igual.id;
+    }
+  }
+
+  verCotizacion(c: CotizacionTaller): void {
+    const m = this.d().mantenimiento;
+    if (m) {
+      this.servicio.archivoCotizacion(m.id, c.id).subscribe((b) => abrirBlob(b, c.archivo_nombre));
+    }
+  }
+
   readonly titulos: Record<Dialogo, { titulo: string; boton: string; clase: string; texto: string }> = {
     generar: {
       titulo: 'Generar orden de compra',
@@ -99,8 +125,18 @@ export class OrdenCompraComponent {
       clase: 'btn-primary',
       texto: 'El importe es el total cotizado de la requisición. La requisición pasa a Orden de Compra.'
     },
-    proveedor: { titulo: 'Cambiar proveedor', boton: 'Cambiar proveedor', clase: 'btn-primary', texto: 'Solo mientras la orden no tenga factura. Queda en la bitácora.' },
-    fecha: { titulo: 'Cambiar fecha de la orden', boton: 'Guardar fecha', clase: 'btn-primary', texto: 'Del mismo año del folio, no futura y no posterior al pago.' },
+    proveedor: {
+      titulo: 'Cambiar proveedor',
+      boton: 'Cambiar proveedor',
+      clase: 'btn-primary',
+      texto: 'Solo mientras la orden no tenga factura. Queda en la bitácora.'
+    },
+    fecha: {
+      titulo: 'Cambiar fecha de la orden',
+      boton: 'Guardar fecha',
+      clase: 'btn-primary',
+      texto: 'Del mismo año del folio, no futura y no posterior al pago.'
+    },
     refacturar: {
       titulo: 'Refacturar',
       boton: 'Refacturar',
@@ -139,6 +175,7 @@ export class OrdenCompraComponent {
     this.observaciones = '';
     this.altaAbierta.set(false);
     this.proveedorId = tipo === 'proveedor' ? (o?.proveedor_id ?? null) : null;
+    this.cotizacionId = null;
     this.fecha = tipo === 'fecha' ? (o?.fecha ?? this.hoy) : this.hoy;
     if (tipo === 'generar' || tipo === 'proveedor') {
       this.servicio.proveedores().subscribe((p) => this.proveedores.set(p));
@@ -153,7 +190,12 @@ export class OrdenCompraComponent {
 
     switch (tipo) {
       case 'generar':
-        peticion = this.servicio.generarOrden(this.d().requisicion.id, { proveedor_id: this.proveedorId, fecha: this.fecha, observaciones: this.observaciones });
+        peticion = this.servicio.generarOrden(this.d().requisicion.id, {
+          proveedor_id: this.proveedorId,
+          fecha: this.fecha,
+          observaciones: this.observaciones,
+          cotizacion_id: this.cotizacionId
+        });
         break;
       case 'proveedor':
         peticion = this.servicio.accionOrden(o!.id, 'proveedor', { proveedor_id: this.proveedorId });
@@ -314,6 +356,10 @@ export class OrdenCompraComponent {
   }
 
   claseSat(estado: string | null): string {
-    return estado === 'Vigente' ? 'bg-light-success text-success' : estado ? 'bg-light-danger text-danger' : 'bg-light-secondary text-secondary';
+    return estado === 'Vigente'
+      ? 'bg-light-success text-success'
+      : estado
+        ? 'bg-light-danger text-danger'
+        : 'bg-light-secondary text-secondary';
   }
 }

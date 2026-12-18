@@ -173,7 +173,7 @@ class RequisicionController extends Controller
         $oc = $requisicion->ordenCompra;
         $m = VehiculoMantenimiento::with('vehiculo', 'departamento')->where('id_tb_egreso_requisicion', $requisicion->id_tb_egreso_requisicion)->first();
         $editable = $this->puedeEditarse($requisicion);
-        // Mantenimiento vehicular: el taller hace los pasos de Recursos Materiales (VehiculoMantenimiento::delTaller).
+        // Mantenimiento vehicular: el taller hace los pasos de Recursos Materiales (VehiculoMantenimiento::delTaller), salvo la orden de compra.
         $taller = $m !== null && $user->can('vehiculos-mantenimiento');
         $sinSuficiencia = $requisicion->suficiencia !== true;
         // Sin factura: el registro de la orden solo lleva la CLC del apoyo (folio AP-…); no es una compra.
@@ -297,7 +297,9 @@ class RequisicionController extends Controller
                 'cancelada_at' => $oc->cancelada_at?->toIso8601String(),
                 'motivo_cancelacion' => $oc->motivo_cancelacion,
             ] : null,
-            'mantenimiento' => $m ? ['folio' => $m->folio_completo, 'vehiculo' => $m->textoVehiculo(), 'area' => $m->departamento?->nombre, 'estado' => VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado] : null,
+            'mantenimiento' => $m ? ['id' => $m->id, 'folio' => $m->folio_completo, 'vehiculo' => $m->textoVehiculo(), 'area' => $m->departamento?->nombre, 'estado' => VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado,
+                // Las sube el taller; Recursos Materiales elige una al generar la orden de compra.
+                'cotizaciones' => $m->cotizaciones()->orderBy('importe')->get(['id', 'proveedor', 'importe', 'archivo_nombre', 'elegida'])] : null,
             'modificaciones' => ModificacionPresupuestal::where('id_tb_egreso_requisicion', $requisicion->id_tb_egreso_requisicion)
                 ->orderByDesc('id')->get(['id', 'folio_completo', 'tipo', 'estado', 'importe']),
             // Las mismas condiciones con que SIEG muestra cada botón (Show.tsx); el servidor las vuelve a revisar.
@@ -318,9 +320,9 @@ class RequisicionController extends Controller
                 'eliminar' => $user->can('requisiciones-delete') && in_array($estado, [1, 4], true),
                 'modificacion' => $requisicion->suficiencia === false && $user->can('modificaciones-create'),
                 // Orden de compra (SIEG: Show.tsx y OrdenCompraController).
-                'generarOrden' => ! $sf && $estado === EgresoRequisicion::COMPROMETIDA && ! $oc && ($user->can('ordenes-compra-create') || $taller),
+                'generarOrden' => ! $sf && $estado === EgresoRequisicion::COMPROMETIDA && ! $oc && $user->can('ordenes-compra-create'),
                 'imprimirOrden' => $compra && ! $compra->cancelada_at,
-                'cambiarProveedor' => $compra && ! $compra->tramite_servicio_id && ! $compra->cancelada_at && ! $compra->xml_uuid && ($user->can('ordenes-compra-create') || $taller),
+                'cambiarProveedor' => $compra && ! $compra->tramite_servicio_id && ! $compra->cancelada_at && ! $compra->xml_uuid && $user->can('ordenes-compra-create'),
                 'cambiarFechaOrden' => $compra && ! $compra->cancelada_at && $user->can('ordenes-compra-fecha'),
                 // Trámite de servicios: la orden ya trae sus facturas (en el trámite); no se sube XML aparte.
                 'cargarXml' => $compra && ! $compra->tramite_servicio_id && ! $compra->cancelada_at && ! $compra->xml_uuid && ($user->can('ordenes-compra-create') || $taller),
