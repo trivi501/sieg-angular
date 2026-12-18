@@ -368,6 +368,8 @@ class RequisicionController extends Controller
     {
         $user = $request->user();
         $mantenimiento = $this->mantenimientoParaRequisicion($request->input('mantenimiento'));
+        // Desde un mantenimiento: si no califica se dice por qué, en vez de abrir la captura normal con todas las áreas.
+        abort_if($request->filled('mantenimiento') && ! $mantenimiento, 422, $this->motivoSinRequisicion($request->input('mantenimiento')));
 
         $unidadesQuery = EgresoUnidadAdministrativa::where('activo', 1);
         $idsVisibles = $this->unidadesVisibles($user);
@@ -494,6 +496,26 @@ class RequisicionController extends Controller
      * Mantenimiento vehicular del que se hace la requisición: con la solicitud aprobada o el vehículo en el taller, sin
      * requisición y solo para quien recibe vehículos (vehiculos-mantenimiento) o Admin. Una revisión, solo si surgió una falla.
      */
+    private function motivoSinRequisicion($id): string
+    {
+        $user = auth()->user();
+        if (! ($user->can('vehiculos-mantenimiento') || $user->hasRole(['Super Admin', 'Admin']))) {
+            return 'La requisición de un mantenimiento la hace el taller vehicular.';
+        }
+        $m = VehiculoMantenimiento::with('requisicion:id_tb_egreso_requisicion,folio_completo,id_cat_egreso_requisicion_estado')->find($id);
+        if (! $m) {
+            return 'No existe ese mantenimiento.';
+        }
+        if (! in_array($m->estado, VehiculoMantenimiento::EN_TRAMITE, true)) {
+            return "El mantenimiento {$m->folio_completo} está ".mb_strtolower(VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado).': la requisición se hace con la solicitud aprobada o con el vehículo en el taller.';
+        }
+        if ($m->tipo === 'revision' && $m->revision_resultado !== 'con_hallazgo') {
+            return "La revisión {$m->folio_completo} no tiene hallazgo: la requisición se hace solo si surgió una falla.";
+        }
+
+        return "El mantenimiento {$m->folio_completo} ya tiene la requisición ".($m->requisicion?->folio_completo ?? '').' vigente.';
+    }
+
     private function mantenimientoParaRequisicion($id): ?VehiculoMantenimiento
     {
         $user = auth()->user();

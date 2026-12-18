@@ -110,16 +110,20 @@ export class RequisicionFormComponent {
         }
       });
     } else {
-      this.servicio.opciones(this.mantenimientoId).subscribe((o) => {
-        this.unidades.set(o.unidades);
-        this.lineas.set(o.lineas);
-        this.periodo.set(o.periodoCaptura);
-        this.mantenimiento.set(o.mantenimiento);
-        this.unidad.set(o.unidadDefault ?? (o.unidades.length === 1 ? o.unidades[0].id : null));
-        if (o.mantenimiento) {
-          this.concepto.set(`MANTENIMIENTO ${o.mantenimiento.tipo} — ${o.mantenimiento.vehiculo}`.toUpperCase());
+      this.servicio.opciones(this.mantenimientoId).subscribe({
+        // Desde un mantenimiento que no califica: solo el motivo, sin formulario.
+        error: (e: HttpErrorResponse) => this.error.set(erroresDe(e).mensaje),
+        next: (o) => {
+          this.unidades.set(o.unidades);
+          this.lineas.set(o.lineas);
+          this.periodo.set(o.periodoCaptura);
+          this.mantenimiento.set(o.mantenimiento);
+          this.unidad.set(o.unidadDefault ?? (o.unidades.length === 1 ? o.unidades[0].id : null));
+          if (o.mantenimiento) {
+            this.concepto.set(`MANTENIMIENTO ${o.mantenimiento.tipo} — ${o.mantenimiento.vehiculo}`.toUpperCase());
+          }
+          this.cargado.set(true);
         }
-        this.cargado.set(true);
       });
     }
   }
@@ -144,7 +148,9 @@ export class RequisicionFormComponent {
         vistos.set(l[campo], String(l[nombre]));
       }
     }
-    return [...vistos.entries()].map(([clave, nombreTexto]) => ({ clave, nombre: nombreTexto })).sort((a, b) => a.clave.localeCompare(b.clave));
+    return [...vistos.entries()]
+      .map(([clave, nombreTexto]) => ({ clave, nombre: nombreTexto }))
+      .sort((a, b) => a.clave.localeCompare(b.clave));
   }
 
   partidas(fila: FilaCaptura) {
@@ -152,7 +158,11 @@ export class RequisicionFormComponent {
   }
 
   proyectos(fila: FilaCaptura) {
-    return this.unicos(this.elegibles(fila).filter((l) => l.partida === fila.partida), 'proyecto', 'nombre_proyecto');
+    return this.unicos(
+      this.elegibles(fila).filter((l) => l.partida === fila.partida),
+      'proyecto',
+      'nombre_proyecto'
+    );
   }
 
   fuentes(fila: FilaCaptura) {
@@ -255,7 +265,9 @@ export class RequisicionFormComponent {
       next: (r) => {
         const { id: nuevo, extemporanea } = r as { id?: number; extemporanea?: boolean };
         // Una extemporánea se avisa como advertencia (en SIEG, flash de error).
-        this.router.navigate(['/requisiciones', this.id ?? nuevo], { state: { mensaje: r.message, tipo: extemporanea ? 'warning' : 'success' } });
+        this.router.navigate(['/requisiciones', this.id ?? nuevo], {
+          state: { mensaje: r.message, tipo: extemporanea ? 'warning' : 'success' }
+        });
       },
       error: (e: HttpErrorResponse) => {
         const { campos, mensaje } = erroresDe(e);
