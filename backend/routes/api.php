@@ -99,7 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Órdenes de compra (SIEG: routes/web.php), con los mismos permisos. La CLC y el pago van con su trámite.
-    Route::get('ordenes-compra', [OrdenCompraController::class, 'index'])->middleware('permission:recursos-materiales-index|ordenes-compra-create|ordenes-compra-cancelar|ordenes-compra-pagar|ordenes-compra-verificar-sat');
+    Route::get('ordenes-compra', [OrdenCompraController::class, 'index'])->middleware('permission:recursos-materiales-index|ordenes-compra-create|ordenes-compra-cancelar|ordenes-compra-pagar|ordenes-compra-verificar-sat|vehiculos-mantenimiento');
     Route::get('ordenes-compra/proveedores', [OrdenCompraController::class, 'proveedores'])->middleware('permission:ordenes-compra-create|vehiculos-mantenimiento');
     // Apoyo sin factura: la CLC sale directo de la requisición comprometida (folio AP-AÑO-0001).
     Route::post('requisiciones/{requisicion}/clc', [OrdenCompraController::class, 'generarClcSinFactura'])->whereNumber('requisicion')->middleware('permission:requisiciones-clc');
@@ -140,17 +140,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'index'])->middleware('permission:vehiculos-mantenimiento');
     Route::post('vehiculos/mantenimientos', [VehiculoMantenimientoController::class, 'store'])->middleware('permission:vehiculos-mantenimiento');
     Route::post('vehiculos/mantenimientos/{mantenimiento}/recibir', [VehiculoMantenimientoController::class, 'recibir'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
+    Route::post('vehiculos/mantenimientos/{mantenimiento}/aprobar', [VehiculoMantenimientoController::class, 'aprobar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
+    Route::post('vehiculos/mantenimientos/{mantenimiento}/no-procede', [VehiculoMantenimientoController::class, 'noProcede'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
     // Solicitud de reparación que hace cada área para los vehículos que tiene en resguardo.
     Route::get('vehiculos/solicitudes', [SolicitudVehiculoController::class, 'index'])->middleware('permission:vehiculos-solicitar');
     Route::post('vehiculos/solicitudes', [SolicitudVehiculoController::class, 'store'])->middleware('permission:vehiculos-solicitar');
     Route::put('vehiculos/solicitudes/{mantenimiento}', [SolicitudVehiculoController::class, 'update'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-solicitar');
     Route::post('vehiculos/solicitudes/{mantenimiento}/cancelar', [SolicitudVehiculoController::class, 'cancelar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-solicitar');
+    Route::post('vehiculos/solicitudes/{mantenimiento}/fotos', [SolicitudVehiculoController::class, 'subirFotos'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-solicitar');
     Route::post('vehiculos/mantenimientos/{mantenimiento}/entregar', [VehiculoMantenimientoController::class, 'entregar'])->whereNumber('mantenimiento')->middleware('permission:vehiculos-mantenimiento');
     // Expediente de reparación del taller: solicitud, diagnóstico, cotizaciones, bitácora, acta y sus PDF.
-    Route::whereNumber(['mantenimiento', 'cotizacion'])->prefix('vehiculos/mantenimientos/{mantenimiento}/expediente')->group(function () {
+    Route::whereNumber(['mantenimiento', 'cotizacion', 'foto'])->prefix('vehiculos/mantenimientos/{mantenimiento}/expediente')->group(function () {
         Route::get('', [ExpedienteTallerController::class, 'show'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::get('pdf/{formato}', [ExpedienteTallerController::class, 'pdf'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::get('cotizaciones/{cotizacion}/archivo', [ExpedienteTallerController::class, 'archivoCotizacion'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
+        Route::get('fotos/{foto}', [ExpedienteTallerController::class, 'archivoFoto'])->middleware('permission:vehiculos-mantenimiento|vehiculos-expediente-ver|vehiculos-solicitar');
         Route::middleware('permission:vehiculos-mantenimiento')->group(function () {
             Route::put('solicitud', [ExpedienteTallerController::class, 'guardarSolicitud']);
             Route::put('diagnostico', [ExpedienteTallerController::class, 'guardarDiagnostico']);
@@ -159,6 +163,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('cotizaciones', [ExpedienteTallerController::class, 'subirCotizacion']);
             Route::post('cotizaciones/{cotizacion}/elegir', [ExpedienteTallerController::class, 'elegirCotizacion']);
             Route::delete('cotizaciones/{cotizacion}', [ExpedienteTallerController::class, 'borrarCotizacion']);
+            Route::post('fotos', [ExpedienteTallerController::class, 'subirFotos']);
+            Route::delete('fotos/{foto}', [ExpedienteTallerController::class, 'borrarFoto']);
+            Route::put('revision', [ExpedienteTallerController::class, 'guardarRevision']);
+            Route::post('avisar', [ExpedienteTallerController::class, 'avisarArea']);
         });
     });
 
@@ -168,8 +176,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('tickets/{supportTicket}', [SupportTicketController::class, 'show'])->whereNumber('supportTicket')->middleware('permission:tickets-index');
     Route::put('tickets/{supportTicket}', [SupportTicketController::class, 'update'])->whereNumber('supportTicket')->middleware('permission:tickets-update');
     Route::post('tickets/{supportTicket}/comment', [SupportTicketController::class, 'comment'])->whereNumber('supportTicket')->middleware('permission:tickets-create');
-    Route::get('notifications', [SupportTicketController::class, 'notifications'])->middleware('permission:tickets-index');
-    Route::put('notifications/{notification}/read', [SupportTicketController::class, 'markNotification'])->middleware('permission:tickets-index');
+    // También avisos del taller vehicular al área (vehiculos-solicitar) y al taller.
+    Route::get('notifications', [SupportTicketController::class, 'notifications'])->middleware('permission:tickets-index|vehiculos-solicitar|vehiculos-mantenimiento');
+    Route::put('notifications/{notification}/read', [SupportTicketController::class, 'markNotification'])->middleware('permission:tickets-index|vehiculos-solicitar|vehiculos-mantenimiento');
 
     // Bitácora de auditoría.
     Route::get('auditoria', [AuditoriaController::class, 'index'])->middleware('permission:auditoria-index');
@@ -337,8 +346,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('cheques/excel', [TesoreriaController::class, 'chequesExcel'])->middleware('permission:tesoreria-index');
     });
 
-    Route::get('clc', [ClcController::class, 'index'])->middleware('permission:clc-index');
-    Route::get('clc/excel', [ClcController::class, 'excel'])->middleware('permission:clc-index');
+    Route::get('clc', [ClcController::class, 'index'])->middleware('permission:clc-index|vehiculos-mantenimiento');
+    Route::get('clc/excel', [ClcController::class, 'excel'])->middleware('permission:clc-index|vehiculos-mantenimiento');
     // Contabilidad: reporte mensual del ISR retenido (por fecha de pago o de CLC).
     Route::get('contabilidad/isr', [ContabilidadController::class, 'isr'])->middleware('permission:contabilidad-isr');
     Route::get('contabilidad/isr/excel', [ContabilidadController::class, 'isrExcel'])->middleware('permission:contabilidad-isr');

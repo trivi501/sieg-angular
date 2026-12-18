@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\EgresoFuenteFinanciamiento;
 use App\Models\EgresoObjetoGasto;
+use App\Models\EgresoProyecto;
 use App\Models\EgresoRequisicion;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\Vehiculo;
 use App\Models\VehiculoMantenimiento;
+use App\Models\VehiculoMantenimientoFoto;
 use App\Services\ExcelTabla;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,11 +29,14 @@ class VehiculoMantenimientoController extends Controller
 {
     public const AGRUPACIONES = [
         'secretaria' => 'Secretaría', 'vehiculo' => 'Vehículo', 'partida' => 'Partida',
-        'fuente' => 'Fuente de financiamiento', 'partida_fuente' => 'Partida y fuente',
+        'fuente' => 'Fuente de financiamiento', 'partida_fuente' => 'Partida y fuente', 'proyecto' => 'Cuenta o proyecto',
     ];
 
     /** Agrupaciones que reparten el costo entre los conceptos (partidas y fuentes) de la requisición. */
-    private const PRESUPUESTALES = ['partida', 'fuente', 'partida_fuente'];
+    private const PRESUPUESTALES = ['partida', 'fuente', 'partida_fuente', 'proyecto'];
+
+    /** Agrupaciones que muestran qué servicios forman cada fila (bitácora por área y por cuenta o proyecto). */
+    private const CON_DESGLOSE = ['secretaria', 'partida', 'fuente', 'partida_fuente', 'proyecto'];
 
     private const SITUACIONES = [
         'pagado' => 'Pagado', 'comprometido' => 'Comprometido', 'estimado' => 'Estimado',
@@ -49,9 +55,9 @@ class VehiculoMantenimientoController extends Controller
         $mantenimientos = VehiculoMantenimiento::query()
             ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'departamento:id,nombre',
                 'requisicion:id_tb_egreso_requisicion,folio_completo,id_cat_egreso_requisicion_estado', 'requisicion.catEgresoRequisicionEstado', 'usuario:id,name'])
-            // Las solicitudes por recibir van aparte (porRecibir); las canceladas por el área solo con su filtro.
+            // Las solicitudes por recibir (y las aprobadas) van aparte (porRecibir); canceladas y no procede solo con su filtro.
             ->when(filled($filtros['estado'] ?? null), fn ($q) => $q->where('estado', $filtros['estado']),
-                fn ($q) => $q->whereNotIn('estado', ['solicitado', 'cancelado']))
+                fn ($q) => $q->whereNotIn('estado', [...VehiculoMantenimiento::POR_RECIBIR, 'cancelado', 'no_procede']))
             ->when(filled($filtros['buscar'] ?? null), function ($q) use ($filtros) {
                 foreach (preg_split('/\s+/', trim($filtros['buscar'])) as $t) {
                     $like = "%{$t}%";
@@ -100,7 +106,7 @@ class VehiculoMantenimientoController extends Controller
         // Los que no se pueden recibir y por qué, para que el taller sepa qué corregir en el padrón.
         $noDisponibles = Vehiculo::whereNotIn('id', $vehiculos->pluck('id'))
             ->withExists(['mantenimientos as en_taller' => fn ($q) => $q->where('estado', 'en_taller')])
-            ->withExists(['mantenimientos as solicitado' => fn ($q) => $q->where('estado', 'solicitado')])
+            ->withExists(['mantenimientos as solicitado' => fn ($q) => $q->whereIn('estado', VehiculoMantenimiento::POR_RECIBIR)])
             ->orderBy('numero_economico')->get()
             ->map(fn (Vehiculo $v) => [
                 'texto' => trim("ECO {$v->numero_economico}".($v->placas ? " · {$v->placas}" : '')),
@@ -112,21 +118,27 @@ class VehiculoMantenimientoController extends Controller
                 },
             ]);
 
-        // Solicitudes de las áreas que esperan que el vehículo llegue al taller.
-        $porRecibir = VehiculoMantenimiento::where('estado', 'solicitado')
-            ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'solicito:id,name'])
-            ->orderBy('fecha_solicitud')->orderBy('id')->get()
+        // Solicitudes de las áreas por aprobar y las aprobadas que esperan el vehículo (las agendadas, por fecha).
+        $porRecibir = VehiculoMantenimiento::whereIn('estado', VehiculoMantenimiento::POR_RECIBIR)
+            ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'solicito:id,name', 'fotos:id,vehiculo_mantenimiento_id,tipo',
+                'requisicion:id_tb_egreso_requisicion,folio_completo,cancelada_at'])
+            ->orderByRaw("estado = 'aprobado'")->orderBy('fecha_programada')->orderBy('fecha_solicitud')->orderBy('id')->get()
             ->map(fn (VehiculoMantenimiento $m) => [
                 'id' => $m->id,
                 'folio' => $m->folio_completo,
                 'folio_ucymv' => $m->folioUcymv(),
+                'estado' => $m->estado,
                 'vehiculo' => $m->textoVehiculo(),
                 'secretaria' => $m->unidadAdministrativa ? trim($m->unidadAdministrativa->clave.' '.$m->unidadAdministrativa->nombre) : null,
                 'fecha_solicitud' => $m->fecha_solicitud?->toDateString(),
+                'fecha_programada' => $m->fecha_programada?->setTimezone('America/Mexico_City')->format('Y-m-d\TH:i'),
                 'kilometraje' => $m->kilometraje,
                 'tipo' => VehiculoMantenimiento::TIPOS[$m->tipo] ?? $m->tipo,
+                'tipo_clave' => $m->tipo,
                 'descripcion' => $m->descripcion,
                 'solicitante' => $m->solicitante ?? $m->solicito?->name,
+                'fotos' => $m->fotos->count(),
+                'requisicion' => $m->requisicion && ! $m->requisicion->cancelada_at ? $m->requisicion->folio_completo : null,
             ]);
 
         return response()->json([
@@ -135,6 +147,7 @@ class VehiculoMantenimientoController extends Controller
             'vehiculos' => $vehiculos,
             'noDisponibles' => $noDisponibles,
             'tipos' => VehiculoMantenimiento::TIPOS,
+            'tiposFoto' => VehiculoMantenimientoFoto::TIPOS,
             'puedeRequisicion' => $request->user()->can('requisiciones-create'),
         ]);
     }
@@ -238,12 +251,14 @@ class VehiculoMantenimientoController extends Controller
             [48, ...($subgrupo ? [40] : []), 11, 12, 12, ...($vehiculo ? [] : [11]), 16, 16, 16, 16],
         );
 
-        if (in_array($agrupar, self::PRESUPUESTALES, true)) {
+        if (in_array($agrupar, self::CON_DESGLOSE, true)) {
             // 2.ª hoja: cada servicio desglosado por partida y fuente, con la parte de su costo.
             $desglose = ExcelTabla::libro(
                 'Desglose por servicio',
                 $filtros['descripcion'],
-                [$agrupar === 'fuente' ? 'Fuente de financiamiento' : 'Partida', ...($subgrupo ? [$subgrupo] : []), 'Folio', 'Folio UCYMV', 'Vehículo', 'Secretaría', 'Situación', '% del servicio', 'Importe'],
+                [match ($agrupar) {
+                    'fuente' => 'Fuente de financiamiento', 'secretaria' => 'Secretaría', 'proyecto' => 'Cuenta o proyecto', default => 'Partida'
+                }, ...($subgrupo ? [$subgrupo] : []), 'Folio', 'Folio UCYMV', 'Vehículo', 'Secretaría', 'Situación', '% del servicio', 'Importe'],
                 $filas->flatMap(fn ($f) => collect($f['desglose'])->map(fn ($d) => [$f['grupo'], ...($subgrupo ? [$f['subgrupo']] : []),
                     $d['folio'], $d['folio_ucymv'], $d['vehiculo'], $d['secretaria'], $d['situacion'], $d['parte'] / 100, $d['costo']])),
                 [($subgrupo ? 8 : 7) => '0.0%', ($subgrupo ? 9 : 8) => self::FORMATO_IMPORTE],
@@ -271,12 +286,15 @@ class VehiculoMantenimientoController extends Controller
             'tipo' => 'required|in:'.implode(',', array_keys(VehiculoMantenimiento::TIPOS)),
             'descripcion' => 'required|string|min:5|max:2000',
             'entrega' => 'nullable|string|max:200',
+            ...$this->reglasFotos($request->input('tipo')),
         ], [
             'vehiculo_id.required' => 'Elige el vehículo.',
             'fecha_recepcion.before_or_equal' => 'La fecha no puede ser futura.',
             'descripcion.required' => 'Describe la falla o el servicio solicitado.',
             'descripcion.min' => 'Describe la falla o el servicio solicitado.',
+            ...self::MENSAJES_FOTOS,
         ]);
+        unset($datos['foto_placa'], $datos['foto_dano'], $datos['fotos']);
 
         $vehiculo = Vehiculo::findOrFail($datos['vehiculo_id']);
         if (! $vehiculo->id_cat_egreso_unidad_administrativa) {
@@ -300,6 +318,7 @@ class VehiculoMantenimientoController extends Controller
                 'user_id' => $request->user()->id, 'estado' => 'en_taller',
             ]);
             $vehiculo->update(['estado' => 'taller']);
+            $this->guardarFotos($request, $m);
 
             return $m;
         });
@@ -307,20 +326,74 @@ class VehiculoMantenimientoController extends Controller
         return response()->json(['message' => "Vehículo recibido en el taller ({$mantenimiento->folio_completo}).", 'id' => $mantenimiento->id], 201);
     }
 
-    /** Recibe en el taller la solicitud que hizo el área: el vehículo queda "En taller". */
+    /**
+     * Aprueba la solicitud del área y agenda el día y la hora en que debe llevar el vehículo (también sirve para
+     * reprogramar una ya aprobada). Desde aquí ya se cotiza y se hacen requisición y orden de compra. Se avisa al área.
+     */
+    public function aprobar(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        if (! in_array($mantenimiento->estado, VehiculoMantenimiento::POR_RECIBIR, true)) {
+            return response()->json(['message' => 'Esa solicitud ya no está pendiente: el vehículo ya llegó o se cerró.'], 422);
+        }
+        $datos = $request->validate([
+            'fecha_programada' => 'required|date|after_or_equal:'.$mantenimiento->fecha_solicitud->toDateString(),
+        ], [
+            'fecha_programada.required' => 'Indica el día y la hora en que el área debe llevar el vehículo.',
+            'fecha_programada.after_or_equal' => 'La cita no puede ser antes de la solicitud.',
+        ]);
+        $reprogramada = $mantenimiento->estado === 'aprobado';
+
+        $mantenimiento->update([
+            'fecha_programada' => Carbon::parse($datos['fecha_programada'], 'America/Mexico_City')->utc(),
+            'estado' => 'aprobado',
+            ...($reprogramada ? [] : ['aprobado_at' => now(), 'aprobo_user_id' => $request->user()->id]),
+        ]);
+        $this->avisarArea($mantenimiento, $reprogramada ? 'Cambió la fecha para llevar el vehículo al taller' : 'Solicitud de reparación aprobada',
+            ['Lleva el vehículo al taller el '.$mantenimiento->textoProgramada().'.']);
+
+        return response()->json(['message' => ($reprogramada ? 'Cita reprogramada' : 'Solicitud aprobada')
+            ." ({$mantenimiento->folio_completo}): el área debe llevar el vehículo el {$mantenimiento->textoProgramada()}. Se le avisó."]);
+    }
+
+    /** Revoca la solicitud (no procede) con un motivo escrito, antes de que llegue el vehículo. Se avisa al área. */
+    public function noProcede(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        if (! in_array($mantenimiento->estado, VehiculoMantenimiento::POR_RECIBIR, true)) {
+            return response()->json(['message' => 'Solo se revoca una solicitud antes de recibir el vehículo.'], 422);
+        }
+        $req = $mantenimiento->requisicion;
+        if ($req && $req->cancelada_at === null) {
+            return response()->json(['message' => "Tiene la requisición {$req->folio_completo}: cancélala primero."], 422);
+        }
+        $datos = $request->validate(['motivo' => 'required|string|min:10|max:2000'], [
+            'motivo.required' => 'Escribe por qué no procede la solicitud.',
+            'motivo.min' => 'Explica el motivo con más detalle (al menos 10 letras).',
+        ]);
+
+        $mantenimiento->update([
+            'estado' => 'no_procede', 'no_procede_motivo' => trim($datos['motivo']), 'no_procede_at' => now(), 'no_procede_user_id' => $request->user()->id,
+        ]);
+        $this->avisarArea($mantenimiento, 'Tu solicitud de reparación no procede', ['Motivo: '.trim($datos['motivo'])]);
+
+        return response()->json(['message' => "Solicitud {$mantenimiento->folio_completo} marcada como no procede. Se avisó al área."]);
+    }
+
+    /** Recibe en el taller el vehículo de una solicitud (aprobada o no): queda "En taller", con sus fotos. */
     public function recibir(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
     {
-        if ($mantenimiento->estado !== 'solicitado') {
+        if (! in_array($mantenimiento->estado, VehiculoMantenimiento::POR_RECIBIR, true)) {
             return response()->json(['message' => 'Esa solicitud ya no está pendiente de recibir.'], 422);
         }
         $datos = $request->validate([
             'fecha_recepcion' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_solicitud->toDateString(),
             'kilometraje' => 'nullable|integer|min:0|max:9999999',
             'entrega' => 'nullable|string|max:200',
+            ...$this->reglasFotos($mantenimiento->tipo, $mantenimiento),
         ], [
             'fecha_recepcion.required' => 'Indica cuándo llegó el vehículo al taller.',
             'fecha_recepcion.before_or_equal' => 'La fecha no puede ser futura.',
             'fecha_recepcion.after_or_equal' => 'El vehículo no puede llegar antes de la solicitud.',
+            ...self::MENSAJES_FOTOS,
         ]);
 
         DB::transaction(function () use ($mantenimiento, $datos, $request) {
@@ -331,6 +404,7 @@ class VehiculoMantenimientoController extends Controller
                 'user_id' => $request->user()->id, 'estado' => 'en_taller',
             ]);
             $mantenimiento->vehiculo->update(['estado' => 'taller']);
+            $this->guardarFotos($request, $mantenimiento);
         });
 
         return response()->json(['message' => "Vehículo del {$mantenimiento->folio_completo} recibido en el taller."]);
@@ -341,6 +415,9 @@ class VehiculoMantenimientoController extends Controller
     {
         if ($mantenimiento->estado !== 'en_taller') {
             return response()->json(['message' => 'Ese vehículo ya se entregó.'], 422);
+        }
+        if ($mantenimiento->tipo === 'revision' && $mantenimiento->revision_resultado === null) {
+            return response()->json(['message' => 'Antes de entregar, registra en el expediente el resultado de la revisión (sin hallazgos o con hallazgo).'], 422);
         }
         $datos = $request->validate([
             'fecha_entrega' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_recepcion->toDateString(),
@@ -358,6 +435,51 @@ class VehiculoMantenimientoController extends Controller
         });
 
         return response()->json(['message' => "Vehículo del {$mantenimiento->folio_completo} entregado."]);
+    }
+
+    private const MENSAJES_FOTOS = [
+        'foto_placa.required' => 'Sube la foto del vehículo con la placa visible.',
+        'foto_dano.required' => 'Sube la foto del daño.',
+        'foto_placa.image' => 'La foto de la placa debe ser una imagen (JPG o PNG).',
+        'foto_dano.image' => 'La foto del daño debe ser una imagen (JPG o PNG).',
+        'fotos.*.image' => 'Las fotos deben ser imágenes (JPG o PNG).',
+        'foto_placa.max' => 'La foto no puede pesar más de 15 MB.',
+        'foto_dano.max' => 'La foto no puede pesar más de 15 MB.',
+        'fotos.*.max' => 'Cada foto puede pesar hasta 15 MB.',
+    ];
+
+    /**
+     * Fotos al recibir el vehículo: la de la placa visible siempre; la del daño en una reparación (correctivo). Si el
+     * área ya subió alguna al solicitar, esa cuenta. Más fotos, opcionales.
+     */
+    private function reglasFotos(?string $tipo, ?VehiculoMantenimiento $m = null): array
+    {
+        $tiene = fn (string $t) => $m !== null && $m->fotos()->where('tipo', $t)->exists();
+
+        return [
+            'foto_placa' => [$tiene('placa') ? 'nullable' : 'required', ...VehiculoMantenimientoFoto::REGLA],
+            'foto_dano' => [$tipo === 'correctivo' && ! $tiene('dano') ? 'required' : 'nullable', ...VehiculoMantenimientoFoto::REGLA],
+            'fotos' => 'nullable|array|max:10',
+            'fotos.*' => VehiculoMantenimientoFoto::REGLA,
+        ];
+    }
+
+    private function guardarFotos(Request $request, VehiculoMantenimiento $m): void
+    {
+        $user = $request->user()->id;
+        foreach (['foto_placa' => 'placa', 'foto_dano' => 'dano'] as $campo => $tipo) {
+            if ($request->hasFile($campo)) {
+                VehiculoMantenimientoFoto::guardar($m, $request->file($campo), $tipo, 'recepcion', $user);
+            }
+        }
+        foreach ($request->file('fotos', []) as $archivo) {
+            VehiculoMantenimientoFoto::guardar($m, $archivo, 'otra', 'recepcion', $user);
+        }
+    }
+
+    private function avisarArea(VehiculoMantenimiento $m, string $asunto, array $lineas = []): void
+    {
+        $m->avisarArea($asunto, $lineas);
     }
 
     /**
@@ -386,8 +508,10 @@ class VehiculoMantenimientoController extends Controller
         $servicios = VehiculoMantenimiento::query()
             ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre',
                 'requisicion:id_tb_egreso_requisicion,total,cancelada_at', 'requisicion.ordenCompra',
-                'requisicion.tbEgresoRequisicionDetalles:id_tb_egreso_requisicion_detalle,id_tb_egreso_requisicion,partida,fuente,cantidad,precio_unitario,total'])
-            ->whereBetween('fecha_recepcion', [$desde, $hasta])
+                'requisicion.tbEgresoRequisicionDetalles:id_tb_egreso_requisicion_detalle,id_tb_egreso_requisicion,partida,fuente,proyecto,cantidad,precio_unitario,total'])
+            // Con la solicitud aprobada ya puede haber requisición: cuenta por la fecha de solicitud hasta que llegue el vehículo.
+            ->whereBetween(DB::raw('COALESCE(fecha_recepcion, fecha_solicitud)'), [$desde, $hasta])
+            ->whereNotIn('estado', ['solicitado', 'cancelado', 'no_procede'])
             ->when($unidad, fn ($q) => $q->whereIn('id_cat_egreso_unidad_administrativa', EgresoUnidadAdministrativa::idsMismaClave($unidad->id_cat_egreso_unidad_administrativa)))
             ->when($propias !== null, fn ($q) => $q->whereIn('id_cat_egreso_unidad_administrativa', $propias))
             ->get();
@@ -404,11 +528,12 @@ class VehiculoMantenimientoController extends Controller
                 'vehiculo' => [[...$base, 'llave' => $m->vehiculo_id.'|'.$secretaria($m), 'grupo' => $m->textoVehiculo(),
                     'subgrupo' => $secretaria($m), 'vehiculo_id' => $m->vehiculo_id, 'costo' => $costo]],
                 'secretaria' => [[...$base, 'llave' => $secretaria($m), 'grupo' => $secretaria($m), 'subgrupo' => null,
-                    'vehiculo_id' => null, 'costo' => $costo]],
+                    'vehiculo_id' => null, 'costo' => $costo, 'parte' => 1.0]],
                 default => $this->repartoPresupuestal($m)->map(fn ($p) => [...$base, 'vehiculo_id' => null, 'costo' => $costo * $p['parte'], 'parte' => $p['parte'],
                     ...match ($agrupar) {
                         'partida' => ['llave' => $p['partida'], 'grupo' => $this->nombrePartida($p['partida']), 'subgrupo' => null],
                         'fuente' => ['llave' => $p['fuente'], 'grupo' => $this->nombreFuente($p['fuente']), 'subgrupo' => null],
+                        'proyecto' => ['llave' => $p['proyecto'], 'grupo' => $this->nombreProyecto($p['proyecto']), 'subgrupo' => null],
                         default => ['llave' => $p['partida'].'|'.$p['fuente'], 'grupo' => $this->nombrePartida($p['partida']),
                             'subgrupo' => $this->nombreFuente($p['fuente'])],
                     }]),
@@ -436,7 +561,7 @@ class VehiculoMantenimientoController extends Controller
                     'estimado' => $suma('estimado'),
                     'total' => round($grupo->sum('costo'), 2),
                     // Por partida o fuente: qué servicios forman la fila y qué parte de su costo le toca.
-                    'desglose' => in_array($agrupar, self::PRESUPUESTALES, true) ? $grupo->groupBy(fn ($p) => $p['m']->id)
+                    'desglose' => in_array($agrupar, self::CON_DESGLOSE, true) ? $grupo->groupBy(fn ($p) => $p['m']->id)
                         ->map(function (Collection $ps) use ($secretaria) {
                             $m = $ps->first()['m'];
 
@@ -461,6 +586,7 @@ class VehiculoMantenimientoController extends Controller
             'servicios' => $servicios->count(),
             'preventivos' => $servicios->where('tipo', 'preventivo')->count(),
             'correctivos' => $servicios->where('tipo', 'correctivo')->count(),
+            'revisiones' => $servicios->where('tipo', 'revision')->count(),
             'vehiculos' => $servicios->pluck('vehiculo_id')->unique()->count(),
             ...collect(['pagado', 'comprometido', 'estimado'])->mapWithKeys(fn ($s) => [$s => round($costos->where(1, $s)->sum(0), 2)]),
             'total' => round($costos->sum(0), 2),
@@ -487,17 +613,17 @@ class VehiculoMantenimientoController extends Controller
     {
         $detalles = $m->requisicion?->tbEgresoRequisicionDetalles ?? collect();
         if ($detalles->isEmpty()) {
-            return collect([['partida' => '', 'fuente' => '', 'parte' => 1.0]]);
+            return collect([['partida' => '', 'fuente' => '', 'proyecto' => '', 'parte' => 1.0]]);
         }
         $importe = fn ($d) => max(0.0, (float) ($d->total ?: (float) $d->cantidad * (float) $d->precio_unitario));
         $suma = $detalles->sum($importe);
 
         return $detalles
-            ->groupBy(fn ($d) => trim((string) $d->partida).'|'.trim((string) $d->fuente))
+            ->groupBy(fn ($d) => trim((string) $d->partida).'|'.trim((string) $d->fuente).'|'.trim((string) $d->proyecto))
             ->map(function (Collection $g, string $llave) use ($importe, $suma, $detalles) {
-                [$partida, $fuente] = explode('|', $llave);
+                [$partida, $fuente, $proyecto] = explode('|', $llave);
 
-                return ['partida' => $partida, 'fuente' => $fuente,
+                return ['partida' => $partida, 'fuente' => $fuente, 'proyecto' => $proyecto,
                     'parte' => $suma > 0 ? $g->sum($importe) / $suma : $g->count() / $detalles->count()];
             })
             ->values();
@@ -526,6 +652,21 @@ class VehiculoMantenimientoController extends Controller
 
         return $nombre !== '' ? "{$clave} — {$nombre}" : $clave;
     }
+
+    /** "101001 — GASTOS ADMINISTRATIVOS" (catálogo de proyectos: la cuenta o proyecto presupuestal del concepto). */
+    private function nombreProyecto(string $clave): string
+    {
+        if ($clave === '') {
+            return 'SIN PROYECTO (sin requisición)';
+        }
+        $this->proyectos ??= EgresoProyecto::pluck('nombre', 'clave')->all();
+        $nombre = trim((string) ($this->proyectos[$clave] ?? ''));
+
+        return $nombre !== '' ? "{$clave} — {$nombre}" : $clave;
+    }
+
+    /** @var array<string, string>|null */
+    private ?array $proyectos = null;
 
     /** @var array<string, string>|null clave => nombre, se cargan una vez por petición. */
     private ?array $partidas = null;

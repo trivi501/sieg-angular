@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ClcRelacion;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\OrdenCompra;
+use App\Models\VehiculoMantenimiento;
 use App\Services\ExcelTabla;
 use App\Services\TramiteClc;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -37,7 +38,10 @@ class ClcController extends Controller
         $clcs = OrdenCompra::query()->whereNotNull('clc_folio_completo')
             ->when(! $todas, fn ($q) => $q->where(fn ($w) => $w
                 ->whereIn('clc_estado', $estadosBandeja ?: ['__ninguno__'])
-                ->orWhereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))))
+                ->orWhereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))
+                // El taller: las CLC de sus mantenimientos, aunque vayan a nombre de otra secretaría.
+                ->when($user->can('vehiculos-mantenimiento'), fn ($t) => $t->orWhereIn('id_tb_egreso_requisicion',
+                    VehiculoMantenimiento::whereNotNull('id_tb_egreso_requisicion')->select('id_tb_egreso_requisicion')))))
             ->with(['tramiteServicio:id,tipo', 'regidor:id,titulo,nombre,cargo', 'proveedor:id,nombre', 'requisicion:id_tb_egreso_requisicion,folio_completo,id_cat_egreso_unidad_administrativa,observaciones,beneficiario',
                 'requisicion.catEgresoUnidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'relacionClc:id,folio_completo,origen,destino',
                 'movimientosClc' => fn ($q) => $q->where('accion', 'devolver')->reorder()->latest('id')])
@@ -154,7 +158,9 @@ class ClcController extends Controller
 
         $ordenes = OrdenCompra::query()->whereNotNull('clc_folio_completo')
             ->when(! $todas, fn ($q) => $q->where(fn ($w) => $w->whereIn('clc_estado', $estadosBandeja ?: ['__ninguno__'])
-                ->orWhereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))))
+                ->orWhereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))
+                ->when($user->can('vehiculos-mantenimiento'), fn ($t) => $t->orWhereIn('id_tb_egreso_requisicion',
+                    VehiculoMantenimiento::whereNotNull('id_tb_egreso_requisicion')->select('id_tb_egreso_requisicion')))))
             ->when($f['estado'] ?? null, fn ($q, $v) => $q->where('clc_estado', $v))
             ->when(! ($f['canceladas'] ?? false) && ($f['estado'] ?? null) !== 'cancelada', fn ($q) => $q->where('clc_estado', '!=', 'cancelada'))
             ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('clc_fecha', '>=', $v))

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IconDirective, IconService } from '@ant-design/icons-angular';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import { forkJoin } from 'rxjs';
 
 import { environment } from 'src/environments/environment';
 import { Paginado, erroresDe } from 'src/app/core/api';
@@ -33,8 +34,12 @@ interface Solicitud {
   solicitante: string | null;
   autoriza: string | null;
   enlace_administrativo: string | null;
-  estado: 'solicitado' | 'en_taller' | 'entregado' | 'cancelado';
+  estado: 'solicitado' | 'aprobado' | 'en_taller' | 'entregado' | 'cancelado' | 'no_procede';
   estado_texto: string;
+  fecha_programada: string | null;
+  fecha_programada_texto: string | null;
+  no_procede_motivo: string | null;
+  fotos: number;
   costo: number;
   diagnosticado: boolean;
 }
@@ -43,6 +48,7 @@ interface Respuesta extends Paginado<Solicitud> {
   vehiculos: { id: number; texto: string; resguardante: string | null; autoriza: string | null }[];
   tipos: Record<string, string>;
   estados: Record<string, string>;
+  tiposFoto: Record<string, string>;
   solicitante: string;
 }
 
@@ -70,9 +76,11 @@ interface Opcion {
 
 const CLASES: Record<Solicitud['estado'], string> = {
   solicitado: 'bg-light-warning text-warning',
+  aprobado: 'bg-light-info text-info',
   en_taller: 'bg-light-primary text-primary',
   entregado: 'bg-light-success text-success',
-  cancelado: 'bg-light-secondary text-secondary'
+  cancelado: 'bg-light-secondary text-secondary',
+  no_procede: 'bg-light-danger text-danger'
 };
 
 /**
@@ -108,6 +116,7 @@ export class SolicitudesReparacionComponent {
   private router = inject(Router);
   private api = `${environment.apiUrl}/vehiculos/solicitudes`;
   private tplCaptura = viewChild.required<TemplateRef<unknown>>('capturaTpl');
+  private tplFotos = viewChild.required<TemplateRef<unknown>>('fotosTpl');
 
   readonly money = money;
   readonly clases = CLASES;
@@ -124,6 +133,11 @@ export class SolicitudesReparacionComponent {
   /** Solicitud que se corrige (null = nueva). */
   editando = signal<Solicitud | null>(null);
   captura: Captura = this.vacia();
+  /** Fotos opcionales de la unidad al solicitar (placa visible y daño); el taller las pide al recibir si faltan. */
+  fotosCaptura: Record<'placa' | 'dano' | 'otra', File[]> = { placa: [], dano: [], otra: [] };
+  /** Agregar fotos a una solicitud que espera respuesta. */
+  conFotos = signal<Solicitud | null>(null);
+  nuevaFoto: { tipo: string; archivos: File[] } = { tipo: 'placa', archivos: [] };
 
   /** Menú contextual (clic derecho) de una fila. */
   menu = signal<{ s: Solicitud; x: number; y: number; opciones: Opcion[] } | null>(null);
@@ -158,7 +172,8 @@ export class SolicitudesReparacionComponent {
   /** Lo que el área puede hacer con la solicitud según su estado. */
   private opciones(s: Solicitud): Opcion[] {
     const expediente = ['/vehiculos/mantenimientos', s.id, 'expediente'];
-    const vigente = s.estado !== 'cancelado';
+    const vigente = s.estado !== 'cancelado' && s.estado !== 'no_procede';
+    const porRecibir = s.estado === 'solicitado' || s.estado === 'aprobado';
     const recibida = s.estado === 'en_taller' || s.estado === 'entregado';
     const op: Opcion[] = [];
     const agregar = (cond: boolean, texto: string, icono: string, grupo: Opcion['grupo'], hacer: () => void, peligro = false) => {
@@ -169,10 +184,12 @@ export class SolicitudesReparacionComponent {
     agregar(vigente, 'Abrir en otra pestaña', 'export', 'ver', () => window.open(expediente.join('/'), '_blank'));
 
     agregar(true, 'Imprimir solicitud', 'printer', 'documentos', () => this.imprimir(s));
+    agregar(s.fotos > 0, 'Imprimir fotos de la unidad', 'file-pdf', 'documentos', () => this.imprimir(s, 'fotos'));
     agregar(s.diagnosticado, 'Imprimir hoja de diagnóstico', 'file-pdf', 'documentos', () => this.imprimir(s, 'diagnostico'));
     agregar(recibida, 'Imprimir bitácora del vehículo', 'file-pdf', 'documentos', () => this.imprimir(s, 'bitacora'));
     agregar(recibida, 'Imprimir expediente completo', 'file-done', 'documentos', () => this.imprimir(s, 'completo'));
 
+    agregar(porRecibir, 'Agregar fotos (placa, daño)', 'upload', 'solicitud', () => this.abrirFotos(s));
     agregar(s.estado === 'solicitado', 'Corregir solicitud', 'edit', 'solicitud', () => this.corregir(s));
     agregar(s.estado === 'solicitado', 'Cancelar solicitud', 'stop', 'solicitud', () => this.cancelar(s), true);
     return op;
@@ -199,6 +216,7 @@ export class SolicitudesReparacionComponent {
   nueva(): void {
     this.editando.set(null);
     this.captura = this.vacia();
+    this.fotosCaptura = { placa: [], dano: [], otra: [] };
     this.errores.set({});
     this.modal.open(this.tplCaptura(), { size: 'lg' });
   }
@@ -224,14 +242,68 @@ export class SolicitudesReparacionComponent {
     }
   }
 
+  elegirFotosCaptura(tipo: 'placa' | 'dano' | 'otra', evento: Event): void {
+    this.fotosCaptura[tipo] = Array.from((evento.target as HTMLInputElement).files ?? []);
+  }
+
   guardar(ventana: NgbModalRef): void {
     const s = this.editando();
     const peticion = s
-      ? this.http.put<{ message: string }>(`${this.api}/${s.id}`, this.captura)
-      : this.http.post<{ message: string }>(this.api, this.captura);
+      ? this.http.put<{ message: string; id?: number }>(`${this.api}/${s.id}`, this.captura)
+      : this.http.post<{ message: string; id?: number }>(this.api, this.captura);
     this.ocupado.set(true);
     this.errores.set({});
     peticion.subscribe({
+      next: (r) => {
+        const terminar = (aviso = '') => {
+          this.ocupado.set(false);
+          ventana.close();
+          this.mensaje.set({ tipo: aviso ? 'danger' : 'success', texto: r.message + aviso });
+          this.cargar(1);
+        };
+        // Nueva con fotos: se suben una vez creada (una petición por tipo).
+        const envios = s || !r.id ? [] : (Object.entries(this.fotosCaptura) as ['placa' | 'dano' | 'otra', File[]][])
+          .filter(([, archivos]) => archivos.length)
+          .map(([tipo, archivos]) => this.http.post(`${this.api}/${r.id}/fotos`, this.formularioFotos(tipo, archivos)));
+        if (!envios.length) {
+          terminar();
+          return;
+        }
+        forkJoin(envios).subscribe({
+          next: () => terminar(),
+          error: (e: HttpErrorResponse) => terminar(` Pero las fotos no se subieron: ${erroresDe(e).mensaje || 'revisa que sean imágenes de hasta 15 MB'}. Agrégalas con clic derecho › Agregar fotos.`)
+        });
+      },
+      error: (e: HttpErrorResponse) => {
+        this.ocupado.set(false);
+        const { campos, mensaje } = erroresDe(e);
+        this.errores.set(mensaje ? { _general: mensaje, ...campos } : campos);
+      }
+    });
+  }
+
+  private formularioFotos(tipo: string, archivos: File[]): FormData {
+    const f = new FormData();
+    f.append('tipo', tipo);
+    archivos.forEach((a) => f.append('fotos[]', a));
+    return f;
+  }
+
+  abrirFotos(s: Solicitud): void {
+    this.conFotos.set(s);
+    this.nuevaFoto = { tipo: 'placa', archivos: [] };
+    this.errores.set({});
+    this.modal.open(this.tplFotos());
+  }
+
+  elegirFotos(evento: Event): void {
+    this.nuevaFoto.archivos = Array.from((evento.target as HTMLInputElement).files ?? []);
+  }
+
+  subirFotos(ventana: NgbModalRef): void {
+    this.ocupado.set(true);
+    this.errores.set({});
+    this.http.post<{ message: string }>(`${this.api}/${this.conFotos()!.id}/fotos`, this.formularioFotos(this.nuevaFoto.tipo, this.nuevaFoto.archivos)).subscribe({
       next: (r) => {
         this.ocupado.set(false);
         ventana.close();
@@ -262,7 +334,7 @@ export class SolicitudesReparacionComponent {
     });
   }
 
-  imprimir(s: Solicitud, formato: 'solicitud' | 'diagnostico' | 'bitacora' | 'completo' = 'solicitud'): void {
+  imprimir(s: Solicitud, formato: 'solicitud' | 'fotos' | 'diagnostico' | 'bitacora' | 'completo' = 'solicitud'): void {
     this.http
       .get(`${environment.apiUrl}/vehiculos/mantenimientos/${s.id}/expediente/pdf/${formato}`, { responseType: 'blob' })
       .subscribe({

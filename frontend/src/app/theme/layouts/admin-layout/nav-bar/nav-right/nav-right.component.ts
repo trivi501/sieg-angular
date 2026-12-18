@@ -45,6 +45,8 @@ export class NavRightComponent {
   readonly Customize = output();
 
   notificaciones = signal<Notificacion[]>([]);
+  /** Tickets de soporte y avisos del taller vehicular (al área y al taller). */
+  readonly PERMISOS_AVISOS = ['tickets-index', 'vehiculos-solicitar', 'vehiculos-mantenimiento'];
 
   // constructor
   constructor() {
@@ -52,7 +54,7 @@ export class NavRightComponent {
       ...[LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, LayoutOutline, CheckOutline]
     );
 
-    if (this.auth.can('tickets-index')) {
+    if (this.auth.can(this.PERMISOS_AVISOS)) {
       this.consultar();
       const temporizador = setInterval(() => this.consultar(), CADA_MS);
       inject(DestroyRef).onDestroy(() => clearInterval(temporizador));
@@ -66,11 +68,13 @@ export class NavRightComponent {
     this.tickets.notificaciones().subscribe({ next: (r) => this.notificaciones.set(r.unread), error: () => undefined });
   }
 
-  /** Marca la notificación como leída y abre su ticket. */
+  /** Marca la notificación como leída y abre su ticket (o el expediente del taller, si es un aviso del taller). */
   abrir(n: Notificacion): void {
     this.tickets.marcarLeida(n.id).subscribe(() => {
       this.notificaciones.update((lista) => lista.filter((x) => x.id !== n.id));
-      if (n.ticket_id) {
+      if (n.url) {
+        this.router.navigateByUrl(n.url);
+      } else if (n.ticket_id) {
         this.router.navigate(['/tickets', n.ticket_id]);
       }
     });

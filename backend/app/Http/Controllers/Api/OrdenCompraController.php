@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\EgresoRequisicion;
 use App\Models\EgresoRequisicionBitacora;
+use App\Models\EgresoUnidadAdministrativa;
 use App\Models\OrdenCompra;
 use App\Models\OrdenCompraRefactura;
 use App\Models\Proveedor;
+use App\Models\TramiteServicioFactura;
 use App\Models\VehiculoMantenimiento;
 use App\Services\Cfdi;
 use App\Services\EstadoCfdiSat;
@@ -44,11 +46,16 @@ class OrdenCompraController extends Controller
         // Mismo alcance que Facturas: quien participa en el trámite ve todas; el área, las de su secretaría.
         $todas = TramiteClc::veTodo($user)
             || $user->canAny(['clc-recursos-materiales', 'clc-control-presupuestal', 'clc-sindicatura', 'clc-egresos', 'ordenes-compra-create']);
-        $propias = \App\Models\EgresoUnidadAdministrativa::idsMismaClave($user->id_cat_egreso_unidad_administrativa);
+        $propias = EgresoUnidadAdministrativa::idsMismaClave($user->id_cat_egreso_unidad_administrativa);
+
+        // El taller ve además las de sus mantenimientos (van a nombre de la secretaría de resguardo), y solo esas.
+        $delTaller = $user->can('vehiculos-mantenimiento');
 
         $query = OrdenCompra::query()
             ->where('sin_factura', false) // los apoyos sin factura (AP-…) no son órdenes de compra
-            ->when(! $todas, fn ($q) => $q->whereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0])))
+            ->when(! $todas, fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))
+                ->when($delTaller, fn ($t) => $t->orWhereIn('id_tb_egreso_requisicion', VehiculoMantenimiento::whereNotNull('id_tb_egreso_requisicion')->select('id_tb_egreso_requisicion')))))
             ->when(filled($filtros['buscar'] ?? null), function ($q) use ($filtros) {
                 foreach (preg_split('/\s+/', trim($filtros['buscar'])) as $termino) {
                     $like = "%{$termino}%";
@@ -387,7 +394,7 @@ class OrdenCompraController extends Controller
             $errores[] = "La factura {$cfdi['uuid']} ya está cargada en {$donde($mismoUuid)}.";
         }
 
-        $enTramite = \App\Models\TramiteServicioFactura::with('tramite:id,folio_completo')->where('uuid_activo', $cfdi['uuid'])->first();
+        $enTramite = TramiteServicioFactura::with('tramite:id,folio_completo')->where('uuid_activo', $cfdi['uuid'])->first();
         if ($enTramite) {
             $errores[] = "La factura {$cfdi['uuid']} ya está en el trámite de servicios {$enTramite->tramite?->folio_completo}.";
         }
@@ -767,7 +774,7 @@ class OrdenCompraController extends Controller
         }
 
         $unidad = $user->id_cat_egreso_unidad_administrativa;
-        abort_unless($unidad && in_array((int) $requisicion->id_cat_egreso_unidad_administrativa, \App\Models\EgresoUnidadAdministrativa::idsMismaClave($unidad), true), 403,
+        abort_unless($unidad && in_array((int) $requisicion->id_cat_egreso_unidad_administrativa, EgresoUnidadAdministrativa::idsMismaClave($unidad), true), 403,
             'Esta requisición no pertenece a tu área.');
     }
 

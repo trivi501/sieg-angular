@@ -11,7 +11,7 @@ import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directiv
 import { abrirBlob } from '../requisiciones/requisiciones.service';
 import { HistorialVehiculoComponent } from './historial-vehiculo.component';
 
-type Agrupacion = 'secretaria' | 'vehiculo' | 'partida' | 'fuente' | 'partida_fuente';
+type Agrupacion = 'secretaria' | 'vehiculo' | 'partida' | 'fuente' | 'partida_fuente' | 'proyecto';
 
 /** Un servicio dentro de una fila por partida o fuente, con la parte de su costo que le toca. */
 interface Desglose {
@@ -63,10 +63,11 @@ interface ReporteMantenimiento {
       <a routerLink="/vehiculos/mantenimientos" class="sieg-volver">← Mantenimiento vehicular</a>
       <h4 class="sieg-titulo">Costo de mantenimiento vehicular</h4>
       <p class="text-muted small mb-0">
-        Por la fecha en que se recibió el vehículo en el taller. Pagado y comprometido salen de la orden de compra; estimado, de la
-        requisición que todavía no tiene orden. Los cancelados cuentan como servicio pero no suman costo. Por partida o fuente, un
-        servicio con varias partidas reparte su costo en proporción a cada concepto de la requisición (cuenta en cada una, pero una sola
-        vez en el total).
+        Por la fecha en que se recibió el vehículo en el taller (o la de la solicitud, si está aprobada y aún no llega). Pagado y
+        comprometido salen de la orden de compra; estimado, de la requisición que todavía no tiene orden. Los cancelados cuentan como
+        servicio pero no suman costo. Por partida, fuente o cuenta o proyecto, un servicio con varios conceptos reparte su costo en
+        proporción a cada uno (cuenta en cada fila, pero una sola vez en el total). Por secretaría y por cuenta o proyecto, el desglose
+        es la bitácora de mantenimiento del área.
       </p>
     </div>
 
@@ -95,6 +96,7 @@ interface ReporteMantenimiento {
               <option value="partida">Partida</option>
               <option value="fuente">Fuente de financiamiento</option>
               <option value="partida_fuente">Partida y fuente</option>
+              <option value="proyecto">Cuenta o proyecto</option>
             </select>
           </div>
           @if (r()?.unidades?.length) {

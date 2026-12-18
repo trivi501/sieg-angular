@@ -47,7 +47,8 @@ const group = (id: string, title: string, children: NavigationItem[]): Navigatio
   children
 });
 
-const PERMISOS_ORDENES_COMPRA = ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat'];
+// El taller (vehiculos-mantenimiento) ve las órdenes de compra y CLC de sus mantenimientos, y solo esas.
+const PERMISOS_ORDENES_COMPRA = ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat', 'vehiculos-mantenimiento'];
 
 export const NavigationItems: NavigationItem[] = [
   group('operacion', 'Operación', [
@@ -72,7 +73,7 @@ export const NavigationItems: NavigationItem[] = [
       item('fondos-limite', 'Quitar límite', '/fondos-limite', 'fondos-sin-limite')
     ]),
     area('seguimiento', 'Seguimiento CLC', 'file-search', [
-      item('clc', 'Seguimiento CLC', '/clc', 'clc-index')
+      item('clc', 'Seguimiento CLC', '/clc', ['clc-index', 'vehiculos-mantenimiento'])
     ])
   ]),
   group('finanzas', 'Finanzas', [

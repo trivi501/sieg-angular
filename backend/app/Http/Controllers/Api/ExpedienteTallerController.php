@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Firmante;
 use App\Models\VehiculoMantenimiento;
 use App\Models\VehiculoMantenimientoCotizacion;
+use App\Models\VehiculoMantenimientoFoto;
 use App\Services\NumeroALetras;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -28,6 +29,7 @@ class ExpedienteTallerController extends Controller
 {
     public const FORMATOS = [
         'solicitud' => 'Solicitud de reparación',
+        'fotos' => 'Fotos de la unidad',
         'diagnostico' => 'Hoja de diagnóstico',
         'bitacora' => 'Bitácora de mantenimiento',
         'acta' => 'Acta de entrega-recepción',
@@ -43,10 +45,15 @@ class ExpedienteTallerController extends Controller
         $req = $m->requisicion;
         [$costo, $situacion, $orden] = $m->costo();
         $requiereActa = $costo > VehiculoMantenimiento::MONTO_ACTA;
+        $taller = $request->user()->can('vehiculos-mantenimiento');
 
+        $revision = $m->tipo === 'revision';
         $pasos = [
             'solicitud' => $m->ucymv_folio !== null,
+            'aprobado' => $m->aprobado_at !== null || $m->fecha_recepcion !== null,
             'recibido' => $m->fecha_recepcion !== null,
+            'fotos' => $m->fotos->contains('tipo', 'placa'),
+            'revision' => ! $revision || $m->revision_resultado !== null,
             'diagnostico' => filled($m->diagnostico),
             'cotizaciones' => $m->cotizaciones->isNotEmpty(),
             'requisicion' => $req !== null && $req->cancelada_at === null,
@@ -63,6 +70,24 @@ class ExpedienteTallerController extends Controller
             'estado' => $m->estado,
             'estado_texto' => VehiculoMantenimiento::ESTADOS[$m->estado] ?? $m->estado,
             'fecha_solicitud' => $m->fecha_solicitud?->toDateString(),
+            'fecha_programada' => $m->fecha_programada?->setTimezone('America/Mexico_City')->format('Y-m-d\TH:i'),
+            'fecha_programada_texto' => $m->textoProgramada(),
+            'no_procede' => $m->estado === 'no_procede' ? [
+                'motivo' => $m->no_procede_motivo,
+                'fecha' => $m->no_procede_at?->setTimezone('America/Mexico_City')->format('d/m/Y H:i'),
+            ] : null,
+            'revision' => $revision ? [
+                'resultado' => $m->revision_resultado,
+                'resultado_texto' => VehiculoMantenimiento::RESULTADOS_REVISION[$m->revision_resultado] ?? null,
+                'hallazgo' => $m->hallazgo,
+                'fecha' => $m->hallazgo_at?->setTimezone('America/Mexico_City')->format('d/m/Y H:i'),
+            ] : null,
+            'fotos' => $m->fotos->map(fn (VehiculoMantenimientoFoto $f) => [
+                'id' => $f->id, 'tipo' => $f->tipo, 'tipo_texto' => VehiculoMantenimientoFoto::TIPOS[$f->tipo] ?? $f->tipo,
+                'momento' => VehiculoMantenimientoFoto::MOMENTOS[$f->momento] ?? $f->momento, 'nombre' => $f->archivo_nombre,
+                'fecha' => $f->created_at?->setTimezone('America/Mexico_City')->format('d/m/Y H:i'),
+            ]),
+            'tipos_foto' => VehiculoMantenimientoFoto::TIPOS,
             'fecha_recepcion' => $m->fecha_recepcion?->toDateString(),
             'fecha_entrega' => $m->fecha_entrega?->toDateString(),
             'kilometraje' => $m->kilometraje,
@@ -124,10 +149,16 @@ class ExpedienteTallerController extends Controller
             'requiere_acta' => $requiereActa,
             'pasos' => $pasos,
             'formatos' => self::FORMATOS,
-            // Captura el taller; el área solo consulta. Uno cancelado ya no se toca.
-            'puede_editar' => $request->user()->can('vehiculos-mantenimiento') && $m->estado !== 'cancelado',
-            'puede_recibir' => $request->user()->can('vehiculos-mantenimiento') && $m->estado === 'solicitado',
-            'puede_requisicion' => $request->user()->can('requisiciones-create'),
+            // Captura el taller; el área solo consulta. Cancelado o no procede ya no se toca.
+            'puede_editar' => $taller && ! in_array($m->estado, ['cancelado', 'no_procede'], true),
+            'puede_recibir' => $taller && in_array($m->estado, VehiculoMantenimiento::POR_RECIBIR, true),
+            // Diagnóstico, cotizaciones, requisición y orden de compra: desde que se aprueba, sin esperar el vehículo.
+            'en_tramite' => in_array($m->estado, [...VehiculoMantenimiento::EN_TRAMITE, 'entregado'], true),
+            // Una revisión solo lleva requisición si en ella surgió una falla.
+            'puede_requisicion' => $request->user()->can('requisiciones-create') && in_array($m->estado, VehiculoMantenimiento::EN_TRAMITE, true)
+                && (! $revision || $m->revision_resultado === 'con_hallazgo'),
+            'puede_revision' => $taller && $revision && $m->estado === 'en_taller',
+            'puede_avisar' => $taller && ! in_array($m->estado, ['cancelado', 'no_procede'], true),
         ]);
     }
 
@@ -157,14 +188,16 @@ class ExpedienteTallerController extends Controller
     /** 2. Diagnóstico de la unidad. */
     public function guardarDiagnostico(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
     {
-        abort_if($mantenimiento->fecha_recepcion === null, 422, 'Primero recibe el vehículo en el taller: el diagnóstico se hace cuando llega.');
+        abort_unless(in_array($mantenimiento->estado, [...VehiculoMantenimiento::EN_TRAMITE, 'entregado'], true), 422,
+            'Primero aprueba la solicitud: el diagnóstico se hace con la solicitud aprobada o el vehículo en el taller.');
+        $desde = $mantenimiento->fecha_recepcion ?? $mantenimiento->fecha_solicitud;
         $datos = $request->validate([
-            'fecha' => 'required|date|before_or_equal:today|after_or_equal:'.$mantenimiento->fecha_recepcion->toDateString(),
+            'fecha' => 'required|date|before_or_equal:today|after_or_equal:'.$desde->toDateString(),
             'diagnostico' => 'required|string|min:5|max:3000',
             'necesario' => 'nullable|string|max:3000',
             'diagnostica' => 'required|string|max:200',
         ], [
-            'fecha.after_or_equal' => 'El diagnóstico no puede ser antes de que el vehículo llegara al taller.',
+            'fecha.after_or_equal' => $mantenimiento->fecha_recepcion ? 'El diagnóstico no puede ser antes de que el vehículo llegara al taller.' : 'El diagnóstico no puede ser antes de la solicitud.',
             'fecha.before_or_equal' => 'La fecha no puede ser futura.',
             'diagnostico.required' => 'Escribe el diagnóstico de la unidad.',
             'diagnostico.min' => 'Escribe el diagnóstico de la unidad.',
@@ -218,6 +251,100 @@ class ExpedienteTallerController extends Controller
         ]);
 
         return response()->json(['message' => 'Acta de entrega-recepción guardada.']);
+    }
+
+    /**
+     * Resultado de una revisión (apretón de tuercas, relleno de fluidos…). Con hallazgo: se describe la falla, desde ahí
+     * se hacen requisición, orden de compra y CLC, y se avisa al área qué problema surgió.
+     */
+    public function guardarRevision(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        abort_unless($mantenimiento->tipo === 'revision', 422, 'Este expediente no es una revisión.');
+        abort_unless($mantenimiento->estado === 'en_taller', 422, 'La revisión se registra con el vehículo en el taller.');
+        $datos = $request->validate([
+            'resultado' => 'required|in:'.implode(',', array_keys(VehiculoMantenimiento::RESULTADOS_REVISION)),
+            'hallazgo' => 'required_if:resultado,con_hallazgo|nullable|string|min:10|max:3000',
+        ], [
+            'resultado.required' => 'Indica si la revisión tuvo hallazgos.',
+            'hallazgo.required_if' => 'Describe el problema que surgió en la revisión.',
+            'hallazgo.min' => 'Describe el problema con más detalle (al menos 10 letras).',
+        ]);
+        $conHallazgo = $datos['resultado'] === 'con_hallazgo';
+        $req = $mantenimiento->requisicion;
+        if (! $conHallazgo && $req && $req->cancelada_at === null) {
+            return response()->json(['message' => "Tiene la requisición {$req->folio_completo}: no puede quedar sin hallazgos."], 422);
+        }
+        // Se avisa la primera vez que surge el hallazgo o si cambia su descripción.
+        $avisar = $conHallazgo && trim((string) $datos['hallazgo']) !== trim((string) $mantenimiento->hallazgo);
+
+        $mantenimiento->update([
+            'revision_resultado' => $datos['resultado'],
+            'hallazgo' => $conHallazgo ? trim($datos['hallazgo']) : null,
+            'hallazgo_at' => $conHallazgo ? ($mantenimiento->hallazgo_at ?? now()) : null,
+        ]);
+        $avisados = $avisar ? $mantenimiento->avisarArea('En la revisión de tu vehículo surgió un problema', [
+            'Problema: '.$mantenimiento->hallazgo,
+            'El taller hará la requisición, la orden de compra y la CLC para repararlo; te avisaremos sus folios.',
+        ]) : 0;
+
+        return response()->json(['message' => $conHallazgo
+            ? 'Hallazgo registrado: ya puedes hacer la requisición.'.($avisados ? ' Se avisó al área.' : '')
+            : 'Revisión sin hallazgos: ya puedes entregar el vehículo.']);
+    }
+
+    /** Avisa al área cómo va su reparación: el problema (si surgió en una revisión) con su requisición, orden de compra y CLC. */
+    public function avisarArea(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        abort_if(in_array($mantenimiento->estado, ['cancelado', 'no_procede'], true), 422, 'Este expediente ya está cerrado.');
+        $this->cargar($mantenimiento);
+        $req = $mantenimiento->requisicion && ! $mantenimiento->requisicion->cancelada_at ? $mantenimiento->requisicion : null;
+        [, , $orden] = $mantenimiento->costo();
+        $clc = $orden && ! $orden->clc_cancelada_at ? $orden->clc_folio_completo : null;
+        $lineas = array_values(array_filter([
+            $mantenimiento->hallazgo ? 'Problema encontrado en la revisión: '.$mantenimiento->hallazgo : null,
+            $mantenimiento->diagnostico ? 'Diagnóstico: '.$mantenimiento->diagnostico : null,
+            'Requisición: '.($req ? "{$req->folio_completo} ({$req->catEgresoRequisicionEstado?->descripcion})" : 'pendiente'),
+            'Orden de compra: '.($orden?->folio_completo ?? 'pendiente'),
+            'CLC: '.($clc ?? 'pendiente'),
+        ]));
+        $avisados = $mantenimiento->avisarArea('Avance de la reparación de tu vehículo', $lineas);
+        abort_if($avisados === 0, 422, 'No hay a quién avisar: nadie en esa secretaría tiene permiso de solicitar reparaciones.');
+
+        return response()->json(['message' => $avisados === 1 ? 'Se avisó al área.' : "Se avisó a {$avisados} usuarios del área."]);
+    }
+
+    /** Fotos de la unidad que sube el taller (placa visible, daño u otras). */
+    public function subirFotos(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        abort_if(in_array($mantenimiento->estado, ['cancelado', 'no_procede'], true), 422, 'Este expediente ya está cerrado.');
+        $request->validate([
+            'tipo' => 'required|in:'.implode(',', array_keys(VehiculoMantenimientoFoto::TIPOS)),
+            'fotos' => 'required|array|min:1|max:10',
+            'fotos.*' => VehiculoMantenimientoFoto::REGLA,
+        ], ['fotos.required' => 'Elige al menos una foto.', 'fotos.*.image' => 'Las fotos deben ser imágenes (JPG o PNG).', 'fotos.*.max' => 'Cada foto puede pesar hasta 15 MB.']);
+        $momento = $mantenimiento->fecha_recepcion ? 'recepcion' : 'solicitud';
+        foreach ($request->file('fotos') as $archivo) {
+            VehiculoMantenimientoFoto::guardar($mantenimiento, $archivo, $request->input('tipo'), $momento, $request->user()->id);
+        }
+
+        return response()->json(['message' => count($request->file('fotos')) === 1 ? 'Foto agregada.' : 'Fotos agregadas.'], 201);
+    }
+
+    public function borrarFoto(VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoFoto $foto): JsonResponse
+    {
+        abort_unless($foto->vehiculo_mantenimiento_id === $mantenimiento->id, 404);
+        Storage::disk('local')->delete($foto->archivo_path);
+        $foto->delete();
+
+        return response()->json(['message' => 'Foto eliminada.']);
+    }
+
+    public function archivoFoto(Request $request, VehiculoMantenimiento $mantenimiento, VehiculoMantenimientoFoto $foto)
+    {
+        $this->autorizarConsulta($request, $mantenimiento);
+        abort_unless($foto->vehiculo_mantenimiento_id === $mantenimiento->id && Storage::disk('local')->exists($foto->archivo_path), 404);
+
+        return Storage::disk('local')->response($foto->archivo_path, $foto->archivo_nombre);
     }
 
     /** 3. Sube una cotización (PDF o imagen) con su proveedor e importe. */
@@ -318,6 +445,10 @@ class ExpedienteTallerController extends Controller
             $datos['titular'] = Firmante::titular('taller_vehicular', $m->vehiculo?->id_cat_egreso_unidad_administrativa ?? $m->id_cat_egreso_unidad_administrativa);
             $papel = 'landscape';
         }
+        if ($formato === 'fotos') {
+            abort_if($m->fotos->isEmpty(), 422, 'El expediente aún no tiene fotos de la unidad.');
+            $datos += ['fotos' => $m->fotos, 'tipos' => VehiculoMantenimientoFoto::TIPOS, 'momentos' => VehiculoMantenimientoFoto::MOMENTOS];
+        }
         if ($formato === 'acta') {
             [$costo, , $orden] = $m->costo();
             $datos += ['orden' => $orden, 'costo' => $costo, 'letra' => NumeroALetras::pesos($costo), 'conceptos' => $this->conceptosActa($m)];
@@ -345,6 +476,9 @@ class ExpedienteTallerController extends Controller
         };
 
         $agregar('Solicitud', fn () => $this->pdfFormato($m, 'solicitud')->output());
+        if ($m->fotos->isNotEmpty()) {
+            $agregar('Fotos de la unidad', fn () => $this->pdfFormato($m, 'fotos')->output());
+        }
         $agregar('Diagnóstico', fn () => $this->pdfFormato($m, 'diagnostico')->output());
         foreach ($m->cotizaciones as $c) {
             $agregar("Cotización {$c->proveedor}", fn () => $this->cotizacionComoPdf($c));
@@ -442,7 +576,7 @@ class ExpedienteTallerController extends Controller
 
     private function cargar(VehiculoMantenimiento $m): void
     {
-        $m->load(['vehiculo', 'unidadAdministrativa', 'departamento', 'cotizaciones',
+        $m->load(['vehiculo', 'unidadAdministrativa', 'departamento', 'cotizaciones', 'fotos',
             'requisicion.catEgresoRequisicionEstado', 'requisicion.tbEgresoRequisicionDetalles', 'requisicion.ordenCompra.proveedor']);
     }
 }

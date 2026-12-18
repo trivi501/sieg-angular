@@ -60,7 +60,7 @@ const routes: Routes = [
       },
       {
         path: 'ordenes-compra',
-        data: { permission: ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat'] },
+        data: { permission: ['recursos-materiales-index', 'ordenes-compra-create', 'ordenes-compra-cancelar', 'ordenes-compra-pagar', 'ordenes-compra-verificar-sat', 'vehiculos-mantenimiento'] },
         loadComponent: () => import('./pages/ordenes-compra/ordenes-compra.component').then((c) => c.OrdenesCompraComponent)
       },
       // Trámites de servicios: facturas primero; al validarse se generan requisición, orden de compra y CLC.
@@ -248,7 +248,7 @@ const routes: Routes = [
       // Trámite de CLC: cada acción revisa su permiso en el backend (TramiteClc).
       {
         path: 'clc',
-        data: { permission: 'clc-index' },
+        data: { permission: ['clc-index', 'vehiculos-mantenimiento'] },
         loadComponent: () => import('./pages/clc/clc.component').then((c) => c.ClcComponent)
       },
       // Modificaciones presupuestales.

@@ -36,7 +36,7 @@
       }
     </div>
   </li>
-  @if (auth.can('tickets-index')) {
+  @if (auth.can(PERMISOS_AVISOS)) {
     <li class="pc-h-item" ngbDropdown>
       <a href="javascript:void(0)" class="pc-head-link dropdown-toggle arrow-none me-0 bg-gray-200" ngbDropdownToggle title="Notificaciones">
         <i antIcon type="bell" theme="outline"></i>
@@ -47,7 +47,9 @@
       <div class="dropdown-notification dropdown-menu-end pc-h-dropdown" ngbDropdownMenu>
         <div class="dropdown-header d-flex align-items-center justify-content-between">
           <h5 class="m-0">Notificaciones</h5>
-          <a routerLink="/tickets" class="small">Ver tickets</a>
+          @if (auth.can('tickets-index')) {
+            <a routerLink="/tickets" class="small">Ver tickets</a>
+          }
         </div>
         <div class="dropdown-divider mb-0"></div>
         <div class="list-group list-group-flush" style="max-height: 320px; overflow-y: auto">

@@ -25,9 +25,15 @@ interface Expediente {
   id: number;
   folio: string;
   folio_ucymv: string | null;
-  estado: 'solicitado' | 'en_taller' | 'entregado' | 'cancelado';
+  estado: 'solicitado' | 'aprobado' | 'en_taller' | 'entregado' | 'cancelado' | 'no_procede';
   estado_texto: string;
   fecha_solicitud: string | null;
+  fecha_programada: string | null;
+  fecha_programada_texto: string | null;
+  no_procede: { motivo: string; fecha: string | null } | null;
+  revision: { resultado: 'sin_hallazgos' | 'con_hallazgo' | null; resultado_texto: string | null; hallazgo: string | null; fecha: string | null } | null;
+  fotos: Foto[];
+  tipos_foto: Record<string, string>;
   fecha_recepcion: string | null;
   fecha_entrega: string | null;
   kilometraje: number | null;
@@ -51,13 +57,26 @@ interface Expediente {
   situacion: string;
   monto_acta: number;
   requiere_acta: boolean;
-  pasos: Record<'solicitud' | 'recibido' | 'diagnostico' | 'cotizaciones' | 'requisicion' | 'orden' | 'clc' | 'bitacora' | 'acta', boolean>;
+  pasos: Record<'solicitud' | 'aprobado' | 'recibido' | 'fotos' | 'revision' | 'diagnostico' | 'cotizaciones' | 'requisicion' | 'orden' | 'clc' | 'bitacora' | 'acta', boolean>;
   puede_editar: boolean;
   puede_recibir: boolean;
+  /** Solicitud aprobada, vehículo en el taller o entregado: ya se diagnostica y cotiza. */
+  en_tramite: boolean;
   puede_requisicion: boolean;
+  puede_revision: boolean;
+  puede_avisar: boolean;
 }
 
-type Formato = 'solicitud' | 'diagnostico' | 'bitacora' | 'acta' | 'completo';
+interface Foto {
+  id: number;
+  tipo: string;
+  tipo_texto: string;
+  momento: string;
+  nombre: string;
+  fecha: string | null;
+}
+
+type Formato = 'solicitud' | 'fotos' | 'diagnostico' | 'bitacora' | 'acta' | 'completo';
 
 /**
  * Expediente de reparación del taller (Unidad de Control y Mantenimiento Vehicular): los 7 pasos de un
@@ -127,6 +146,10 @@ export class ExpedienteTallerComponent {
   bitacora = { forma_pago: '', observaciones: '' };
   acta: { fecha: string; recibe: string; entrega: string; conceptos: Concepto[] } = { fecha: '', recibe: '', entrega: '', conceptos: [] };
   cotizacion: { proveedor: string; importe: number | null; archivo: File | null } = { proveedor: '', importe: null, archivo: null };
+  revision: { resultado: string; hallazgo: string } = { resultado: '', hallazgo: '' };
+  nuevaFoto: { tipo: string; archivos: File[] } = { tipo: 'placa', archivos: [] };
+  /** Miniaturas de las fotos (se piden con el token: no van en un <img src> directo a la API). */
+  miniaturas = signal<Record<number, string>>({});
 
   pasos = computed(() => {
     const d = this.datos();
@@ -136,7 +159,10 @@ export class ExpedienteTallerComponent {
     const p = d.pasos;
     return [
       { n: 1, nombre: 'Solicitud del área', hecho: p.solicitud, ancla: 'paso-solicitud' },
+      { n: 0, nombre: 'Aprobada y agendada', hecho: p.aprobado, ancla: 'paso-solicitud' },
       { n: 0, nombre: 'Recibido en el taller', hecho: p.recibido, ancla: 'paso-solicitud' },
+      { n: 0, nombre: 'Fotos (placa y daño)', hecho: p.fotos, ancla: 'paso-fotos' },
+      ...(d.revision ? [{ n: 0, nombre: 'Resultado de la revisión', hecho: p.revision, ancla: 'paso-revision' }] : []),
       { n: 2, nombre: 'Diagnóstico', hecho: p.diagnostico, ancla: 'paso-diagnostico' },
       { n: 3, nombre: 'Cotizaciones', hecho: p.cotizaciones, ancla: 'paso-cotizaciones' },
       { n: 4, nombre: 'Requisición', hecho: p.requisicion, ancla: 'paso-compra' },
@@ -175,6 +201,8 @@ export class ExpedienteTallerComponent {
           diagnostica: d.diagnostico.diagnostica ?? ''
         };
         this.bitacora = { forma_pago: d.bitacora.forma_pago ?? '', observaciones: d.bitacora.observaciones ?? '' };
+        this.revision = { resultado: d.revision?.resultado ?? '', hallazgo: d.revision?.hallazgo ?? '' };
+        this.cargarMiniaturas(d.fotos);
         this.acta = {
           fecha: d.acta.fecha ?? '',
           recibe: d.acta.recibe ?? '',
@@ -189,6 +217,60 @@ export class ExpedienteTallerComponent {
   guardar(paso: 'solicitud' | 'diagnostico' | 'bitacora' | 'acta'): void {
     const cuerpo = { solicitud: this.solicitud, diagnostico: this.diagnostico, bitacora: this.bitacora, acta: this.acta }[paso];
     this.enviar(paso, this.http.put<{ message: string }>(`${this.api}/${paso}`, cuerpo));
+  }
+
+  private cargarMiniaturas(fotos: Foto[]): void {
+    const actuales = this.miniaturas();
+    const vigentes: Record<number, string> = {};
+    for (const f of fotos) {
+      if (actuales[f.id]) {
+        vigentes[f.id] = actuales[f.id];
+      } else {
+        this.http.get(`${this.api}/fotos/${f.id}`, { responseType: 'blob' }).subscribe((b) =>
+          this.miniaturas.update((m) => ({ ...m, [f.id]: URL.createObjectURL(b) }))
+        );
+      }
+    }
+    Object.entries(actuales).forEach(([id, url]) => !vigentes[+id] && URL.revokeObjectURL(url));
+    this.miniaturas.set(vigentes);
+  }
+
+  tiposFoto(d: Expediente): { clave: string; texto: string }[] {
+    return Object.entries(d.tipos_foto).map(([clave, texto]) => ({ clave, texto }));
+  }
+
+  elegirFotos(evento: Event): void {
+    this.nuevaFoto.archivos = Array.from((evento.target as HTMLInputElement).files ?? []);
+  }
+
+  subirFotos(input: HTMLInputElement): void {
+    const datos = new FormData();
+    datos.append('tipo', this.nuevaFoto.tipo);
+    this.nuevaFoto.archivos.forEach((a) => datos.append('fotos[]', a));
+    this.enviar('fotos', this.http.post<{ message: string }>(`${this.api}/fotos`, datos), () => {
+      this.nuevaFoto = { tipo: this.nuevaFoto.tipo, archivos: [] };
+      input.value = '';
+    });
+  }
+
+  verFoto(f: Foto): void {
+    this.http.get(`${this.api}/fotos/${f.id}`, { responseType: 'blob' }).subscribe((b) => abrirBlob(b, f.nombre));
+  }
+
+  async borrarFoto(f: Foto): Promise<void> {
+    if (await this.dialogo.confirmar(`¿Eliminar la foto "${f.tipo_texto}" (${f.nombre})?`, { peligro: true })) {
+      this.enviar('fotos', this.http.delete<{ message: string }>(`${this.api}/fotos/${f.id}`));
+    }
+  }
+
+  guardarRevision(): void {
+    this.enviar('revision', this.http.put<{ message: string }>(`${this.api}/revision`, this.revision));
+  }
+
+  async avisar(): Promise<void> {
+    if (await this.dialogo.confirmar('¿Avisar al área cómo va la reparación? Recibe el problema o diagnóstico y los folios de requisición, orden de compra y CLC.')) {
+      this.enviar('avisar', this.http.post<{ message: string }>(`${this.api}/avisar`, {}));
+    }
   }
 
   elegirArchivo(evento: Event): void {

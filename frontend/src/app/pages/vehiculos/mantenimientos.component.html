@@ -2,7 +2,7 @@
   <div class="sieg-encabezado-texto">
     <h4 class="sieg-titulo">Mantenimiento vehicular</h4>
     <p class="text-muted small mb-0">
-      Cada área solicita la reparación; el taller recibe el vehículo, hace su requisición a nombre de la secretaría de resguardo y al terminar lo entrega (vuelve a "En servicio"). En una urgencia se recibe sin solicitud del área.
+      Cada área solicita la reparación; el taller la aprueba y agenda cuándo llevar el vehículo (o la revoca: no procede). Con la solicitud aprobada ya se cotiza y se hacen requisición y orden de compra; al llegar el vehículo se recibe con sus fotos y al terminar se entrega. En una urgencia se recibe sin solicitud del área.
     </p>
   </div>
   <button type="button" class="btn btn-primary" [disabled]="!datos()?.vehiculos?.length" (click)="abrirRecibir()" appAccion="Recibir sin solicitud" icono="plus"></button>
@@ -31,9 +31,9 @@
 @if (datos()?.porRecibir?.length) {
   <div class="card mb-3">
     <div class="card-header py-2 d-flex align-items-center">
-      <span class="fw-semibold">Solicitudes por recibir</span>
+      <span class="fw-semibold">Solicitudes por aprobar y por recibir</span>
       <span class="badge bg-light-warning text-warning ms-2">{{ datos()!.porRecibir.length }}</span>
-      <small class="text-muted ms-3">Las hicieron las áreas; recíbelas cuando llegue el vehículo al taller.</small>
+      <small class="text-muted ms-3">Apruébalas para agendar cuándo llevar el vehículo; recíbelas cuando llegue al taller.</small>
     </div>
     <div class="card-body py-2">
       <div class="table-responsive">
@@ -44,6 +44,7 @@
               <th>Vehículo</th>
               <th>Solicitada</th>
               <th>Mantenimiento o servicio</th>
+              <th>Cita</th>
               <th></th>
             </tr>
           </thead>
@@ -54,11 +55,33 @@
                   <a class="fw-semibold" [routerLink]="['/vehiculos/mantenimientos', s.id, 'expediente']">{{ s.folio_ucymv }}</a>
                   <small class="d-block text-muted">{{ s.folio }}</small>
                 </td>
-                <td>{{ s.vehiculo }}<small class="d-block text-muted">{{ s.secretaria }}</small></td>
+                <td style="min-width: 220px">{{ s.vehiculo }}<small class="d-block text-muted">{{ s.secretaria }}</small></td>
                 <td class="text-nowrap">{{ s.fecha_solicitud | date: 'dd/MM/yyyy' }}<small class="d-block text-muted">{{ s.solicitante }}</small></td>
-                <td style="max-width: 300px">{{ s.descripcion }}<small class="d-block text-muted">{{ s.tipo }}</small></td>
-                <td class="text-end">
-                  <button type="button" class="btn btn-sm btn-success" (click)="abrirRecibirSolicitud(s)" appAccion="Recibir en taller" icono="car" [conNombre]="true"></button>
+                <td style="min-width: 180px; max-width: 280px">
+                  {{ s.descripcion }}
+                  <small class="d-block text-muted">{{ s.tipo }}{{ s.fotos ? ' · ' + s.fotos + (s.fotos === 1 ? ' foto' : ' fotos') + ' del área' : '' }}</small>
+                </td>
+                <td class="text-nowrap">
+                  @if (s.estado === 'aprobado') {
+                    <span class="badge bg-light-info text-info">Aprobada</span>
+                    <small class="d-block">{{ s.fecha_programada | date: 'dd/MM/yyyy HH:mm' }}</small>
+                    @if (s.requisicion) {
+                      <small class="d-block text-muted">Req. {{ s.requisicion }}</small>
+                    } @else if (datos()!.puedeRequisicion && s.tipo_clave !== 'revision') {
+                      <a [routerLink]="['/requisiciones/nueva']" [queryParams]="{ mantenimiento: s.id }" class="small">Hacer requisición</a>
+                    }
+                  } @else {
+                    <span class="badge bg-light-warning text-warning">Por aprobar</span>
+                  }
+                </td>
+                <td class="text-end text-nowrap">
+                  @if (s.estado === 'solicitado') {
+                    <button type="button" class="btn btn-sm btn-primary me-1" (click)="abrirAprobar(s)" appAccion="Aprobar y agendar" icono="calendar"></button>
+                  } @else {
+                    <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="abrirAprobar(s)" appAccion="Reprogramar cita" icono="calendar"></button>
+                  }
+                  <button type="button" class="btn btn-sm btn-success me-1" (click)="abrirRecibirSolicitud(s)" appAccion="Recibir en taller" icono="car"></button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="abrirNoProcede(s)" appAccion="No procede" icono="stop"></button>
                 </td>
               </tr>
             }
@@ -81,6 +104,7 @@
           <option value="en_taller">En taller</option>
           <option value="entregado">Entregados</option>
           <option value="cancelado">Cancelados por el área</option>
+          <option value="no_procede">No procede</option>
         </select>
       </div>
       <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary" appAccion="Buscar" icono="search"></button></div>
@@ -130,11 +154,20 @@
                 }
               </td>
               <td>
-                @if (m.estado === 'en_taller') {
-                  <span class="badge bg-light-warning text-warning">En taller</span>
-                } @else {
-                  <span class="badge bg-light-success text-success">Entregado</span>
-                  <small class="d-block text-muted">{{ m.fecha_entrega | date: 'dd/MM/yyyy' }} · {{ m.recibe_entrega }}</small>
+                @switch (m.estado) {
+                  @case ('en_taller') {
+                    <span class="badge bg-light-warning text-warning">En taller</span>
+                  }
+                  @case ('entregado') {
+                    <span class="badge bg-light-success text-success">Entregado</span>
+                    <small class="d-block text-muted">{{ m.fecha_entrega | date: 'dd/MM/yyyy' }} · {{ m.recibe_entrega }}</small>
+                  }
+                  @case ('no_procede') {
+                    <span class="badge bg-light-danger text-danger">No procede</span>
+                  }
+                  @default {
+                    <span class="badge bg-light-secondary text-secondary">Cancelado</span>
+                  }
                 }
               </td>
               <td class="text-end text-nowrap">
@@ -209,6 +242,22 @@
         <label class="form-label" for="entrega">Quién lo trae</label>
         <input id="entrega" class="form-control" [(ngModel)]="recepcion.entrega" />
       </div>
+      <div class="col-12"><hr class="my-1" /><span class="fw-semibold small">Fotos de la unidad</span></div>
+      <div class="col-md-6">
+        <label class="form-label" for="rec-placa">Con la placa visible <span class="text-danger">*</span></label>
+        <input id="rec-placa" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" (change)="elegirFoto('foto_placa', $event)" [class.is-invalid]="errores()['foto_placa']" />
+        <div class="invalid-feedback">{{ errores()['foto_placa'] }}</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="rec-dano">Del daño @if (recepcion.tipo === 'correctivo') {<span class="text-danger">*</span>} @else {<small class="text-muted">(opcional)</small>}</label>
+        <input id="rec-dano" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" (change)="elegirFoto('foto_dano', $event)" [class.is-invalid]="errores()['foto_dano']" />
+        <div class="invalid-feedback">{{ errores()['foto_dano'] }}</div>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="rec-otras">Otras fotos (opcional)</label>
+        <input id="rec-otras" type="file" accept="image/*" multiple class="form-control form-control-sm" (change)="elegirOtras($event)" [class.is-invalid]="errores()['fotos.0']" />
+        <div class="invalid-feedback">{{ errores()['fotos.0'] }}</div>
+      </div>
     </div>
   </div>
   <div class="modal-footer">
@@ -243,11 +292,71 @@
           <label class="form-label" for="rs-entrega">Quién lo trae</label>
           <input id="rs-entrega" class="form-control" [(ngModel)]="llegada.entrega" />
         </div>
+        <div class="col-12"><hr class="my-1" /><span class="fw-semibold small">Fotos de la unidad</span>@if (s.fotos) {<small class="text-muted ms-2">El área ya subió {{ s.fotos }}; las que falten son obligatorias.</small>}</div>
+        <div class="col-12">
+          <label class="form-label" for="rs-placa">Con la placa visible <span class="text-danger">*</span></label>
+          <input id="rs-placa" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" (change)="elegirFoto('foto_placa', $event)" [class.is-invalid]="errores()['foto_placa']" />
+          <div class="invalid-feedback">{{ errores()['foto_placa'] }}</div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="rs-dano">Del daño @if (s.tipo_clave === 'correctivo') {<span class="text-danger">*</span>} @else {<small class="text-muted">(opcional)</small>}</label>
+          <input id="rs-dano" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" (change)="elegirFoto('foto_dano', $event)" [class.is-invalid]="errores()['foto_dano']" />
+          <div class="invalid-feedback">{{ errores()['foto_dano'] }}</div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="rs-otras">Otras fotos (opcional)</label>
+          <input id="rs-otras" type="file" accept="image/*" multiple class="form-control form-control-sm" (change)="elegirOtras($event)" [class.is-invalid]="errores()['fotos.0']" />
+          <div class="invalid-feedback">{{ errores()['fotos.0'] }}</div>
+        </div>
       </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
       <button type="button" class="btn btn-success" [disabled]="ocupado()" (click)="recibirSolicitud(modal)">{{ ocupado() ? 'Registrando…' : 'Recibir en taller' }}</button>
+    </div>
+  }
+</ng-template>
+
+<ng-template #aprobarTpl let-modal>
+  @if (decidiendo(); as s) {
+    <div class="modal-header">
+      <h5 class="modal-title">{{ s.estado === 'aprobado' ? 'Reprogramar' : 'Aprobar' }} {{ s.folio_ucymv }}</h5>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
+    </div>
+    <div class="modal-body">
+      <p class="small text-muted">{{ s.vehiculo }} · {{ s.secretaria }}. Al aprobarla se avisa al área el día y la hora en que debe llevar el vehículo; desde ahora ya puedes cotizar y hacer la requisición y la orden de compra.</p>
+      @if (errores()['_general']) {
+        <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
+      }
+      <label class="form-label" for="ap-fecha">Trae el vehículo el</label>
+      <input id="ap-fecha" type="datetime-local" class="form-control" [min]="s.fecha_solicitud + 'T00:00'" [(ngModel)]="fechaProgramada" [class.is-invalid]="errores()['fecha_programada']" />
+      <div class="invalid-feedback">{{ errores()['fecha_programada'] }}</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
+      <button type="button" class="btn btn-primary" [disabled]="ocupado()" (click)="aprobar(modal)">{{ ocupado() ? 'Guardando…' : s.estado === 'aprobado' ? 'Reprogramar y avisar' : 'Aprobar y avisar al área' }}</button>
+    </div>
+  }
+</ng-template>
+
+<ng-template #noProcedeTpl let-modal>
+  @if (decidiendo(); as s) {
+    <div class="modal-header">
+      <h5 class="modal-title">{{ s.folio_ucymv }} no procede</h5>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
+    </div>
+    <div class="modal-body">
+      <p class="small text-muted">{{ s.vehiculo }} · {{ s.secretaria }}. La solicitud se revoca y el área recibe el aviso con el motivo; el vehículo queda libre para otra solicitud.</p>
+      @if (errores()['_general']) {
+        <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
+      }
+      <label class="form-label" for="np-motivo">Motivo</label>
+      <textarea id="np-motivo" rows="3" class="form-control" [(ngModel)]="motivo" [class.is-invalid]="errores()['motivo']" placeholder="Por qué no procede la solicitud"></textarea>
+      <div class="invalid-feedback">{{ errores()['motivo'] }}</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
+      <button type="button" class="btn btn-danger" [disabled]="ocupado()" (click)="noProcede(modal)">{{ ocupado() ? 'Guardando…' : 'No procede' }}</button>
     </div>
   }
 </ng-template>

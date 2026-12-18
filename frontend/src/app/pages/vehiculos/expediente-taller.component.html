@@ -6,7 +6,7 @@
     <h4 class="sieg-titulo">
       Expediente {{ d?.folio }}
       @if (d) {
-        <span class="badge ms-1" [class]="d.estado === 'entregado' ? 'bg-light-success text-success' : d.estado === 'en_taller' ? 'bg-light-primary text-primary' : d.estado === 'cancelado' ? 'bg-light-secondary text-secondary' : 'bg-light-warning text-warning'">{{ d.estado_texto }}</span>
+        <span class="badge ms-1" [class]="d.estado === 'entregado' ? 'bg-light-success text-success' : d.estado === 'en_taller' ? 'bg-light-primary text-primary' : d.estado === 'aprobado' ? 'bg-light-info text-info' : d.estado === 'no_procede' ? 'bg-light-danger text-danger' : d.estado === 'cancelado' ? 'bg-light-secondary text-secondary' : 'bg-light-warning text-warning'">{{ d.estado_texto }}</span>
       }
     </h4>
     @if (d) {
@@ -15,6 +15,9 @@
   </div>
   @if (d) {
     <div>
+      @if (d.puede_avisar) {
+        <button type="button" class="btn btn-outline-primary me-2" [disabled]="ocupado() === 'avisar'" (click)="avisar()" appAccion="Avisar al área" icono="send" [conNombre]="true"></button>
+      }
       <button type="button" class="btn btn-primary" [disabled]="ocupado() === 'pdf-completo'" (click)="pdf('completo')"
         [appAccion]="ocupado() === 'pdf-completo' ? 'Generando…' : 'Expediente completo (PDF)'" icono="file-pdf"></button>
     </div>
@@ -30,13 +33,22 @@
 
 @if (d?.estado === 'solicitado') {
   <div class="alert alert-warning py-2 d-flex align-items-center justify-content-between">
-    <span>El área solicitó la reparación el {{ d!.fecha_solicitud | date: 'dd/MM/yyyy' }}; el vehículo aún no llega al taller. El diagnóstico se captura al recibirlo.</span>
+    <span>El área solicitó la reparación el {{ d!.fecha_solicitud | date: 'dd/MM/yyyy' }}. Falta que el taller la apruebe y agende cuándo llevar el vehículo (o que la marque como no procede).</span>
+    @if (d!.puede_recibir) {
+      <a routerLink="/vehiculos/mantenimientos" class="btn btn-sm btn-primary" appAccion="Ir a aprobarla" icono="calendar" [conNombre]="true"></a>
+    }
+  </div>
+} @else if (d?.estado === 'aprobado') {
+  <div class="alert alert-info py-2 d-flex align-items-center justify-content-between">
+    <span>Solicitud aprobada: el área debe llevar el vehículo el <b>{{ d!.fecha_programada_texto }}</b>. Mientras llega ya se puede diagnosticar, cotizar y hacer la requisición y la orden de compra.</span>
     @if (d!.puede_recibir) {
       <a routerLink="/vehiculos/mantenimientos" class="btn btn-sm btn-success" appAccion="Ir a recibirlo" icono="car" [conNombre]="true"></a>
     }
   </div>
+} @else if (d?.estado === 'no_procede') {
+  <div class="alert alert-danger py-2"><b>No procede</b> ({{ d!.no_procede?.fecha }}). Motivo: {{ d!.no_procede?.motivo }}</div>
 } @else if (d?.estado === 'cancelado') {
-  <div class="alert alert-secondary py-2">El área canceló esta solicitud antes de que el vehículo llegara al taller.</div>
+  <div class="alert alert-secondary py-2">El área canceló esta solicitud antes de que el taller la aprobara.</div>
 }
 
 @if (d) {
@@ -49,7 +61,7 @@
           <span class="badge bg-light-primary text-primary">{{ completos() }} de {{ pasos().length }}</span>
         </div>
         <ul class="list-group list-group-flush pasos">
-          @for (p of pasos(); track p.n) {
+          @for (p of pasos(); track p.nombre) {
             <li class="list-group-item list-group-item-action d-flex align-items-center" role="button" tabindex="0"
               (click)="irA(p.ancla)" (keydown.enter)="irA(p.ancla)">
               <span class="paso-num" [class.hecho]="p.hecho">{{ p.hecho ? '✓' : p.n || '•' }}</span>{{ p.nombre }}
@@ -78,6 +90,9 @@
             <div class="col-6 col-md-1"><small>Modelo</small>{{ d.vehiculo.modelo }}</div>
             <div class="col-6 col-md-2"><small>Solicitado / recibido</small>{{ d.fecha_solicitud | date: 'dd/MM/yyyy' }} / {{ d.fecha_recepcion ? (d.fecha_recepcion | date: 'dd/MM/yyyy') : '—' }}</div>
             <div class="col-6 col-md-2"><small>Kilometraje</small>{{ d.kilometraje ?? '—' }}</div>
+            @if (d.fecha_programada_texto) {
+              <div class="col-12"><small>Cita para llevar el vehículo</small>{{ d.fecha_programada_texto }}</div>
+            }
             <div class="col-md-2"><small>Tipo</small>{{ d.tipo_texto }}</div>
             <div class="col-md-10"><small>Falla o servicio solicitado</small>{{ d.descripcion }}</div>
           </div>
@@ -127,6 +142,102 @@
         </div>
       </div>
 
+      <!-- Fotos de la unidad -->
+      <div class="card mb-3" id="paso-fotos">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">Fotos de la unidad <small class="text-muted fw-normal">· placa visible y daño</small></span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!d.fotos.length" (click)="pdf('fotos')"
+            appAccion="Imprimir fotos" icono="printer" [conNombre]="true"></button>
+        </div>
+        <div class="card-body">
+          @if (d.fotos.length) {
+            <div class="row g-2 mb-2">
+              @for (f of d.fotos; track f.id) {
+                <div class="col-6 col-md-3">
+                  <div class="border rounded p-1 h-100">
+                    @if (miniaturas()[f.id]; as src) {
+                      <img [src]="src" [alt]="f.tipo_texto" class="w-100 rounded" style="height: 130px; object-fit: cover; cursor: zoom-in" (click)="verFoto(f)" />
+                    } @else {
+                      <div class="text-muted small text-center py-5">Cargando…</div>
+                    }
+                    <div class="d-flex justify-content-between align-items-center mt-1">
+                      <small><b>{{ f.tipo_texto }}</b><span class="d-block text-muted" style="font-size: 11px">{{ f.momento }} · {{ f.fecha }}</span></small>
+                      @if (d.puede_editar) {
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="borrarFoto(f)" appAccion="Eliminar foto" icono="delete"></button>
+                      }
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="small text-muted">Sin fotos. Se suben al recibir el vehículo (la placa visible es obligatoria y, en una reparación, la del daño); el área puede adelantarlas al solicitar.</p>
+          }
+          @if (d.puede_editar) {
+            <div class="row g-2 align-items-end">
+              <div class="col-md-3">
+                <label class="form-label small" for="f-tipo">Foto de</label>
+                <select id="f-tipo" class="form-select form-select-sm" [(ngModel)]="nuevaFoto.tipo">
+                  @for (t of tiposFoto(d); track t.clave) {
+                    <option [value]="t.clave">{{ t.texto }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-7">
+                <label class="form-label small" for="f-arch">Imágenes (JPG o PNG)</label>
+                <input #fotosInput id="f-arch" type="file" accept="image/*" multiple class="form-control form-control-sm"
+                  [class.is-invalid]="err('fotos', 'fotos') || err('fotos', 'fotos.0')" (change)="elegirFotos($event)" />
+                <div class="invalid-feedback">{{ err('fotos', 'fotos') || err('fotos', 'fotos.0') }}</div>
+              </div>
+              <div class="col-md-2 text-end">
+                <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'fotos'" (click)="subirFotos(fotosInput)"
+                  appAccion="Subir" icono="upload" [conNombre]="true"></button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Resultado de la revisión -->
+      @if (d.revision; as rv) {
+        <div class="card mb-3" id="paso-revision">
+          <div class="card-header py-2"><span class="fw-semibold">Resultado de la revisión</span> <small class="text-muted">· apretón de tuercas, relleno de fluidos…</small></div>
+          <div class="card-body">
+            @if (d.puede_revision) {
+              <div class="d-flex gap-3 mb-2">
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="rv" id="rv-sin" value="sin_hallazgos" [(ngModel)]="revision.resultado" />
+                  <label class="form-check-label" for="rv-sin">Sin hallazgos (se entrega sin requisición)</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="rv" id="rv-con" value="con_hallazgo" [(ngModel)]="revision.resultado" />
+                  <label class="form-check-label" for="rv-con">Con hallazgo: surgió una falla</label>
+                </div>
+              </div>
+              @if (err('revision', 'resultado')) {
+                <div class="text-danger small mb-2">{{ err('revision', 'resultado') }}</div>
+              }
+              @if (revision.resultado === 'con_hallazgo') {
+                <label class="form-label small" for="rv-hall">Problema encontrado (se le avisa al área)</label>
+                <textarea id="rv-hall" rows="3" class="form-control form-control-sm" [class.is-invalid]="err('revision', 'hallazgo')" [(ngModel)]="revision.hallazgo"></textarea>
+                <div class="invalid-feedback">{{ err('revision', 'hallazgo') }}</div>
+              }
+              <div class="text-end mt-2">
+                <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'revision'" (click)="guardarRevision()"
+                  appAccion="Guardar resultado" icono="check" [conNombre]="true"></button>
+              </div>
+            } @else if (rv.resultado) {
+              <p class="mb-0"><b>{{ rv.resultado_texto }}</b>@if (rv.fecha) { <small class="text-muted"> · {{ rv.fecha }}</small> }</p>
+              @if (rv.hallazgo) {
+                <p class="mb-0 small" style="white-space: pre-wrap">{{ rv.hallazgo }}</p>
+              }
+            } @else {
+              <p class="small text-muted mb-0">Se registra con el vehículo en el taller. Si surge una falla, desde aquí sigue como reparación: requisición, orden de compra y CLC, y se avisa al área.</p>
+            }
+          </div>
+        </div>
+      }
+
       <!-- 2. Diagnóstico -->
       <div class="card mb-3" id="paso-diagnostico">
         <div class="card-header py-2 d-flex justify-content-between align-items-center">
@@ -139,29 +250,29 @@
             <div class="col-md-3">
               <label class="form-label small" for="d-fecha">Fecha</label>
               <input id="d-fecha" type="date" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'fecha')"
-                [min]="d.fecha_recepcion" [max]="hoy" [(ngModel)]="diagnostico.fecha" [disabled]="!d.puede_editar || !d.pasos.recibido" />
+                [min]="d.fecha_recepcion ?? d.fecha_solicitud" [max]="hoy" [(ngModel)]="diagnostico.fecha" [disabled]="!d.puede_editar || !d.en_tramite" />
               <div class="invalid-feedback">{{ err('diagnostico', 'fecha') }}</div>
             </div>
             <div class="col-md-9">
               <label class="form-label small" for="d-quien">Quién diagnostica la unidad</label>
               <input id="d-quien" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'diagnostica')"
-                [(ngModel)]="diagnostico.diagnostica" [disabled]="!d.puede_editar || !d.pasos.recibido" />
+                [(ngModel)]="diagnostico.diagnostica" [disabled]="!d.puede_editar || !d.en_tramite" />
               <div class="invalid-feedback">{{ err('diagnostico', 'diagnostica') }}</div>
             </div>
             <div class="col-md-6">
               <label class="form-label small" for="d-diag">Diagnóstico de la unidad</label>
               <textarea id="d-diag" rows="4" class="form-control form-control-sm" [class.is-invalid]="err('diagnostico', 'diagnostico')"
-                [(ngModel)]="diagnostico.diagnostico" [disabled]="!d.puede_editar || !d.pasos.recibido"></textarea>
+                [(ngModel)]="diagnostico.diagnostico" [disabled]="!d.puede_editar || !d.en_tramite"></textarea>
               <div class="invalid-feedback">{{ err('diagnostico', 'diagnostico') }}</div>
             </div>
             <div class="col-md-6">
               <label class="form-label small" for="d-nec">Para ello es necesario (refacciones o servicios)</label>
-              <textarea id="d-nec" rows="4" class="form-control form-control-sm" [(ngModel)]="diagnostico.necesario" [disabled]="!d.puede_editar || !d.pasos.recibido"></textarea>
+              <textarea id="d-nec" rows="4" class="form-control form-control-sm" [(ngModel)]="diagnostico.necesario" [disabled]="!d.puede_editar || !d.en_tramite"></textarea>
             </div>
           </div>
           @if (d.puede_editar) {
             <div class="text-end mt-2">
-              <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'diagnostico' || !d.pasos.recibido" (click)="guardar('diagnostico')"
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="ocupado() === 'diagnostico' || !d.en_tramite" (click)="guardar('diagnostico')"
                 appAccion="Guardar diagnóstico" icono="check" [conNombre]="true"></button>
             </div>
           }
@@ -250,9 +361,13 @@
                 } @else {
                   <td colspan="3" class="text-muted">
                     Sin requisición.
-                    @if (d.puede_requisicion && d.estado === 'en_taller') {
+                    @if (d.puede_requisicion) {
                       <a [routerLink]="['/requisiciones/nueva']" [queryParams]="{ mantenimiento: d.id }" class="btn btn-sm btn-outline-primary ms-2"
                         appAccion="Hacer requisición" icono="file-add" [conNombre]="true"></a>
+                    } @else if (d.revision && d.revision.resultado !== 'con_hallazgo' && d.puede_editar) {
+                      <span class="ms-1">Una revisión solo lleva requisición si en ella surge una falla.</span>
+                    } @else if (!d.en_tramite && d.puede_editar) {
+                      <span class="ms-1">Se hace en cuanto se apruebe la solicitud.</span>
                     }
                   </td>
                 }

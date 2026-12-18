@@ -32,6 +32,8 @@ export interface Notificacion {
   id: string;
   message: string;
   ticket_id: number | null;
+  /** Ruta del frontend (avisos del taller vehicular al área). */
+  url: string | null;
   created_at: string;
 }
 

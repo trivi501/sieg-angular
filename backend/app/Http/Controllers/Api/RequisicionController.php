@@ -11,7 +11,9 @@ use App\Models\EgresoRequisicionEstado;
 use App\Models\EgresoUnidadAdministrativa;
 use App\Models\EjercicioFiscal;
 use App\Models\ModificacionPresupuestal;
+use App\Models\OrdenCompra;
 use App\Models\PresupuestoEgreso;
+use App\Models\TramiteServicio;
 use App\Models\VehiculoMantenimiento;
 use App\Services\ExcelGasto;
 use App\Services\PresupuestoService;
@@ -279,7 +281,7 @@ class RequisicionController extends Controller
                 'clc_motivo_cancelacion' => $oc->clc_motivo_cancelacion,
                 'neto' => $oc->netoAPagar(),
                 'pago_fecha' => $oc->clc_cancelada_at ? null : $oc->pago_fecha?->format('Y-m-d'),
-                'pago_forma' => $oc->pago_forma ? (\App\Models\OrdenCompra::FORMAS_PAGO[$oc->pago_forma] ?? $oc->pago_forma) : null,
+                'pago_forma' => $oc->pago_forma ? (OrdenCompra::FORMAS_PAGO[$oc->pago_forma] ?? $oc->pago_forma) : null,
                 'pago_referencia' => trim(($oc->transferencia_numero ?? '').' '.($oc->pago_referencia ?? '')) ?: null,
                 // "Trámite de la CLC" en la requisición: cada paso con quién y cuándo.
                 'movimientos' => $oc->movimientosClc()->with('usuario:id,name', 'relacion:id,folio_completo')->reorder('id', 'desc')->get()->map(fn ($m) => [
@@ -489,8 +491,8 @@ class RequisicionController extends Controller
     }
 
     /**
-     * Mantenimiento vehicular del que se hace la requisición: en el taller, sin requisición y solo para
-     * quien recibe vehículos (vehiculos-mantenimiento) o Admin.
+     * Mantenimiento vehicular del que se hace la requisición: con la solicitud aprobada o el vehículo en el taller, sin
+     * requisición y solo para quien recibe vehículos (vehiculos-mantenimiento) o Admin. Una revisión, solo si surgió una falla.
      */
     private function mantenimientoParaRequisicion($id): ?VehiculoMantenimiento
     {
@@ -501,7 +503,8 @@ class RequisicionController extends Controller
 
         // Sin requisición, o con una cancelada: el taller puede hacer una nueva que la sustituye.
         return VehiculoMantenimiento::with('vehiculo', 'departamento', 'requisicion:id_tb_egreso_requisicion,folio_completo,id_cat_egreso_requisicion_estado')
-            ->whereKey($id)->where('estado', 'en_taller')
+            ->whereKey($id)->whereIn('estado', VehiculoMantenimiento::EN_TRAMITE)
+            ->where(fn ($q) => $q->where('tipo', '!=', 'revision')->orWhere('revision_resultado', 'con_hallazgo'))
             ->where(fn ($q) => $q->whereNull('id_tb_egreso_requisicion')
                 ->orWhereHas('requisicion', fn ($r) => $r->where('id_cat_egreso_requisicion_estado', EgresoRequisicion::CANCELADA)))
             ->first();
@@ -1039,7 +1042,7 @@ class RequisicionController extends Controller
             ]);
             $this->bitacora($requisicion, $anterior, EgresoRequisicion::CANCELADA, "Requisición cancelada por {$user->name}. Motivo: {$validated['motivo']}");
             // Generada por un trámite (servicios, fondo, bitácora, contrato): se cancela y sus facturas quedan libres.
-            foreach (\App\Models\TramiteServicio::where('id_tb_egreso_requisicion', $requisicion->id_tb_egreso_requisicion)->where('estado', '!=', 'cancelado')->get() as $tramite) {
+            foreach (TramiteServicio::where('id_tb_egreso_requisicion', $requisicion->id_tb_egreso_requisicion)->where('estado', '!=', 'cancelado')->get() as $tramite) {
                 $tramite->update(['estado' => 'cancelado', 'observaciones' => "Cancelado con la requisición {$requisicion->folio_completo}: {$validated['motivo']}"]);
                 $tramite->liberarFacturas();
             }

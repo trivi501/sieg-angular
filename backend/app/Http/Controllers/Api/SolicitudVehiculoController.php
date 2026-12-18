@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Firmante;
 use App\Models\Vehiculo;
 use App\Models\VehiculoMantenimiento;
+use App\Models\VehiculoMantenimientoFoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class SolicitudVehiculoController extends Controller
 
         $solicitudes = VehiculoMantenimiento::query()
             ->with(['vehiculo', 'unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'solicito:id,name',
-                'requisicion:id_tb_egreso_requisicion,folio_completo,total,cancelada_at', 'requisicion.ordenCompra'])
+                'requisicion:id_tb_egreso_requisicion,folio_completo,total,cancelada_at', 'requisicion.ordenCompra', 'fotos:id,vehiculo_mantenimiento_id'])
             ->when($unidades !== null, fn ($q) => $q->whereIn('id_cat_egreso_unidad_administrativa', $unidades ?: [0]))
             ->when(filled($filtros['estado'] ?? null), fn ($q) => $q->where('estado', $filtros['estado']))
             ->when(filled($filtros['buscar'] ?? null), function ($q) use ($filtros) {
@@ -46,6 +47,10 @@ class SolicitudVehiculoController extends Controller
                 'vehiculo' => $m->textoVehiculo(),
                 'secretaria' => $m->unidadAdministrativa ? trim($m->unidadAdministrativa->clave.' '.$m->unidadAdministrativa->nombre) : null,
                 'fecha_solicitud' => $m->fecha_solicitud?->toDateString(),
+                'fecha_programada' => $m->fecha_programada?->setTimezone('America/Mexico_City')->format('Y-m-d\TH:i'),
+                'fecha_programada_texto' => $m->textoProgramada(),
+                'no_procede_motivo' => $m->no_procede_motivo,
+                'fotos' => $m->fotos->count(),
                 'fecha_recepcion' => $m->fecha_recepcion?->toDateString(),
                 'fecha_entrega' => $m->fecha_entrega?->toDateString(),
                 'kilometraje' => $m->kilometraje,
@@ -81,6 +86,7 @@ class SolicitudVehiculoController extends Controller
             'vehiculos' => $vehiculos,
             'tipos' => VehiculoMantenimiento::TIPOS,
             'estados' => VehiculoMantenimiento::ESTADOS,
+            'tiposFoto' => VehiculoMantenimientoFoto::TIPOS,
             'solicitante' => $user->name,
         ]);
     }
@@ -127,6 +133,24 @@ class SolicitudVehiculoController extends Controller
         return response()->json(['message' => "Solicitud {$mantenimiento->folioUcymv()} actualizada."]);
     }
 
+    /** Fotos opcionales de la unidad (placa visible, daño) que el área sube mientras su solicitud espera respuesta. */
+    public function subirFotos(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
+    {
+        $this->autorizarUnidad($request, $mantenimiento->id_cat_egreso_unidad_administrativa);
+        abort_unless(in_array($mantenimiento->estado, VehiculoMantenimiento::POR_RECIBIR, true), 422,
+            'El vehículo ya llegó al taller (o la solicitud se cerró): las fotos ya las toma el taller.');
+        $request->validate([
+            'tipo' => 'required|in:'.implode(',', array_keys(VehiculoMantenimientoFoto::TIPOS)),
+            'fotos' => 'required|array|min:1|max:10',
+            'fotos.*' => VehiculoMantenimientoFoto::REGLA,
+        ], ['fotos.required' => 'Elige al menos una foto.', 'fotos.*.image' => 'Las fotos deben ser imágenes (JPG o PNG).', 'fotos.*.max' => 'Cada foto puede pesar hasta 15 MB.']);
+        foreach ($request->file('fotos') as $archivo) {
+            VehiculoMantenimientoFoto::guardar($mantenimiento, $archivo, $request->input('tipo'), 'solicitud', $request->user()->id);
+        }
+
+        return response()->json(['message' => 'Fotos agregadas a la solicitud.'], 201);
+    }
+
     public function cancelar(Request $request, VehiculoMantenimiento $mantenimiento): JsonResponse
     {
         $this->autorizarUnidad($request, $mantenimiento->id_cat_egreso_unidad_administrativa);
@@ -165,7 +189,7 @@ class SolicitudVehiculoController extends Controller
 
     private function soloSolicitada(VehiculoMantenimiento $m): void
     {
-        abort_if($m->estado !== 'solicitado', 422, 'El taller ya recibió esta solicitud (o se canceló): ya no se puede modificar.');
+        abort_if($m->estado !== 'solicitado', 422, 'El taller ya aprobó o recibió esta solicitud (o se cerró): ya no se puede modificar.');
     }
 
     /** El área solo trabaja con los vehículos de su secretaría o dirección. */

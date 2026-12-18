@@ -63,7 +63,9 @@
                 <span class="badge" [class]="clases[s.estado]">{{ s.estado_texto }}</span>
                 <small class="d-block text-muted">
                   @switch (s.estado) {
-                    @case ('solicitado') { Esperando que llegue al taller }
+                    @case ('solicitado') { Esperando que el taller la apruebe }
+                    @case ('aprobado') { Lleva el vehículo el <b class="text-body">{{ s.fecha_programada | date: 'dd/MM/yyyy HH:mm' }}</b> }
+                    @case ('no_procede') { <span class="text-danger text-wrap d-inline-block" style="max-width: 260px">{{ s.no_procede_motivo }}</span> }
                     @case ('en_taller') { Recibido el {{ s.fecha_recepcion | date: 'dd/MM/yyyy' }}{{ s.diagnosticado ? ' · diagnosticado' : '' }} }
                     @case ('entregado') { Entregado el {{ s.fecha_entrega | date: 'dd/MM/yyyy' }} }
                   }
@@ -72,7 +74,7 @@
               <td class="text-end text-nowrap">{{ s.costo ? money(s.costo) : '—' }}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="imprimir(s)" appAccion="Imprimir solicitud" icono="printer"></button>
-                @if (s.estado !== 'cancelado') {
+                @if (s.estado !== 'cancelado' && s.estado !== 'no_procede') {
                   <a [routerLink]="['/vehiculos/mantenimientos', s.id, 'expediente']" class="btn btn-sm btn-outline-primary me-1" appAccion="Ver expediente" icono="file-done"></a>
                 }
                 @if (s.estado === 'solicitado') {
@@ -178,6 +180,21 @@
         <label class="form-label" for="sr-enl">Enlace administrativo</label>
         <input id="sr-enl" class="form-control" [(ngModel)]="captura.enlace_administrativo" />
       </div>
+      @if (!editando()) {
+        <div class="col-12"><hr class="my-1" /><span class="fw-semibold small">Fotos de la unidad</span> <small class="text-muted">(opcional: si no las subes, el taller las toma al recibir el vehículo)</small></div>
+        <div class="col-md-4">
+          <label class="form-label small" for="sr-f-placa">Con la placa visible</label>
+          <input id="sr-f-placa" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" (change)="elegirFotosCaptura('placa', $event)" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small" for="sr-f-dano">Del daño</label>
+          <input id="sr-f-dano" type="file" accept="image/*" capture="environment" multiple class="form-control form-control-sm" (change)="elegirFotosCaptura('dano', $event)" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small" for="sr-f-otra">Otras</label>
+          <input id="sr-f-otra" type="file" accept="image/*" multiple class="form-control form-control-sm" (change)="elegirFotosCaptura('otra', $event)" />
+        </div>
+      }
     </div>
   </div>
   <div class="modal-footer">
@@ -186,4 +203,33 @@
       {{ ocupado() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Enviar al taller' }}
     </button>
   </div>
+</ng-template>
+
+<ng-template #fotosTpl let-modal>
+  @if (conFotos(); as s) {
+    <div class="modal-header">
+      <h5 class="modal-title">Fotos de {{ s.folio_ucymv }}</h5>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="modal.dismiss()"></button>
+    </div>
+    <div class="modal-body">
+      <p class="small text-muted">{{ s.vehiculo }}. Si las subes ahora, el taller ya no tiene que tomarlas al recibir el vehículo.</p>
+      @if (errores()['_general']) {
+        <div class="alert alert-danger py-2 small">{{ errores()['_general'] }}</div>
+      }
+      <label class="form-label" for="sf-tipo">Foto de</label>
+      <select id="sf-tipo" class="form-select mb-3" [(ngModel)]="nuevaFoto.tipo">
+        @for (t of datos()?.tiposFoto ?? {} | keyvalue: sinOrden; track t.key) {
+          <option [value]="t.key">{{ t.value }}</option>
+        }
+      </select>
+      <label class="form-label" for="sf-arch">Imágenes (JPG o PNG, hasta 15 MB)</label>
+      <input id="sf-arch" type="file" accept="image/*" multiple class="form-control" (change)="elegirFotos($event)"
+        [class.is-invalid]="errores()['fotos'] || errores()['fotos.0']" />
+      <div class="invalid-feedback">{{ errores()['fotos'] || errores()['fotos.0'] }}</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cerrar</button>
+      <button type="button" class="btn btn-primary" [disabled]="ocupado()" (click)="subirFotos(modal)">{{ ocupado() ? 'Subiendo…' : 'Subir fotos' }}</button>
+    </div>
+  }
 </ng-template>

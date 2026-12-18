@@ -167,6 +167,8 @@ class SupportTicketController extends Controller
                 'id' => $n->id,
                 'message' => $n->data['message'] ?? '',
                 'ticket_id' => $n->data['ticket_id'] ?? null,
+                // Ruta del frontend a la que lleva (avisos del taller vehicular).
+                'url' => $n->data['url'] ?? null,
                 'created_at' => $n->created_at->toIso8601String(),
             ])->values(),
             'count' => $unread->count(),
