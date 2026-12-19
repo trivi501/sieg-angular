@@ -42,7 +42,12 @@
                 <small class="text-muted">{{ u.cargo }}</small>
               }
             </td>
-            <td>{{ u.email }}</td>
+            <td>
+              {{ u.email }}
+              @if (u.debe_cambiar_password) {
+                <div><span class="badge bg-light-warning text-warning">Contraseña por cambiar</span></div>
+              }
+            </td>
             <td>
               <small>{{ u.regidor ?? u.unidad ?? '—' }}</small>
             </td>
@@ -54,6 +59,7 @@
             <td class="text-end text-nowrap">
               <a *appCan="'users-edit'" [routerLink]="['/usuarios', u.id]" class="btn btn-sm btn-outline-primary" appAccion="Editar" icono="edit"></a>
               @if (auth.user()?.id !== u.id) {
+                <button *appCan="'users-edit'" type="button" class="btn btn-sm btn-outline-secondary" (click)="restablecer(u)" appAccion="Restablecer contraseña" icono="key"></button>
                 <button *appCan="'users-delete'" type="button" class="btn btn-sm btn-outline-danger" (click)="eliminar(u)" appAccion="Eliminar" icono="delete"></button>
               }
             </td>

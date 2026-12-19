@@ -10,6 +10,7 @@ import { NavigationComponent } from './navigation/navigation.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LayoutStateService } from '../../shared/service/layout-state.service';
 import { InactividadComponent } from 'src/app/core/auth/inactividad.component';
+import { EjercicioService } from 'src/app/core/ejercicio.service';
 
 @Component({
   selector: 'app-admin',
@@ -19,6 +20,7 @@ import { InactividadComponent } from 'src/app/core/auth/inactividad.component';
 })
 export class AdminLayout {
   private layoutState = inject(LayoutStateService);
+  protected ejercicio = inject(EjercicioService);
 
   // public props
   navCollapsed = false;

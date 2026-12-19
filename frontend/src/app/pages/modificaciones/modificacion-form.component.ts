@@ -10,7 +10,6 @@ import { LineaModificacion, ModificacionesService, OpcionesModificacion } from '
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
 
 type Tipo = 'traspaso' | 'reduccion' | 'ampliacion';
-type Lado = 'origen' | 'destino';
 
 /**
  * Solicitud de modificación presupuestal (SIEG: Create.tsx): línea emisora y receptora con su periodo,
@@ -28,6 +27,12 @@ export class ModificacionFormComponent {
 
   readonly money = money;
   readonly sinOrden = () => 0;
+  readonly camposNueva = [
+    { campo: 'unidad', catalogo: 'unidades', etiqueta: 'Secretaría o dirección' },
+    { campo: 'fuente', catalogo: 'fuentes', etiqueta: 'Fuente de financiamiento' },
+    { campo: 'proyecto', catalogo: 'proyectos', etiqueta: 'Proyecto' },
+    { campo: 'partida', catalogo: 'partidas', etiqueta: 'Partida' }
+  ] as const;
   private readonly requisicionId = Number(inject(ActivatedRoute).snapshot.queryParamMap.get('requisicion')) || undefined;
 
   op = signal<OpcionesModificacion | null>(null);
@@ -38,8 +43,9 @@ export class ModificacionFormComponent {
   destinoMes = signal<number | null>(null);
   importe = signal<number | null>(null);
   justificacion = signal('');
-  buscarOrigen = signal('');
-  buscarDestino = signal('');
+  /** El receptor todavía no existe en el presupuesto (p. ej. una fuente nueva): se arma con los catálogos. */
+  destinoNuevo = signal(false);
+  nueva = signal({ unidad: '', fuente: '', proyecto: '', partida: '' });
 
   errores = signal<Record<string, string>>({});
   error = signal('');
@@ -57,6 +63,9 @@ export class ModificacionFormComponent {
       this.op.set(o);
       this.origenMes.set(o.mesActual);
       this.destinoMes.set(o.mesActual);
+      if (o.catalogos.unidades.length === 1) {
+        this.cambiarNueva('unidad', o.catalogos.unidades[0].clave);
+      }
       // Desde una requisición sin suficiencia: la línea que falta como receptora y el faltante como importe.
       if (o.destinoSugerido) {
         this.destino.set(o.destinoSugerido);
@@ -66,31 +75,31 @@ export class ModificacionFormComponent {
     });
   }
 
-  /** Líneas que coinciden con la búsqueda (hasta 150). El receptor de un traspaso, solo de la fuente del emisor. */
-  opciones(lado: Lado): LineaModificacion[] {
-    const texto = (lado === 'origen' ? this.buscarOrigen() : this.buscarDestino()).trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const fuente = lado === 'destino' && this.tipo() === 'traspaso' ? this.lineaOrigen()?.fuente : undefined;
-    const elegida = lado === 'origen' ? this.origen() : this.destino();
-    // La elegida va primero para que siga visible y marcada aunque la búsqueda deje más de 150.
-    const actual = this.porClave().get(elegida);
-    const lista = (this.op()?.lineas ?? []).filter((l) => {
-      if (l.clave === elegida) {
-        return false;
-      }
-      if (fuente && l.fuente !== fuente) {
-        return false;
-      }
-      if (lado === 'destino' && l.clave === this.origen()) {
-        return false;
-      }
-      const t = `${l.unidad_clave} ${l.unidad} ${l.fuente} ${l.proyecto} ${l.nombre_proyecto} ${l.partida} ${l.nombre_partida}`.toLowerCase();
-      return texto.every((p) => t.includes(p));
-    });
-    return [...(actual ? [actual] : []), ...lista.slice(0, 150)];
-  }
+  /** Todas las líneas que puede ver (la lista trae su propio buscador). El receptor de un traspaso, solo de la fuente del emisor. */
+  opcionesOrigen = computed(() => this.op()?.lineas ?? []);
+  opcionesDestino = computed(() => {
+    const fuente = this.tipo() === 'traspaso' ? this.lineaOrigen()?.fuente : undefined;
+    return this.opcionesOrigen().filter((l) => (!fuente || l.fuente === fuente) && (this.tipo() === 'ampliacion' || l.clave !== this.origen()));
+  });
 
   etiqueta(l: LineaModificacion): string {
-    return `${l.unidad_clave} · Fte ${l.fuente} · Proy ${l.proyecto} · ${l.partida} ${l.nombre_partida}`;
+    return `${l.unidad_clave} ${l.unidad} · Fte ${l.fuente} · Proy ${l.proyecto} · ${l.partida} ${l.nombre_partida}`;
+  }
+
+  /** En un traspaso la línea nueva es de la misma fuente que el emisor. */
+  fuenteNueva = computed(() => (this.tipo() === 'traspaso' ? (this.lineaOrigen()?.fuente ?? '') : this.nueva().fuente));
+
+  claveNueva = computed(() => {
+    const n = this.nueva();
+    const partes = [n.unidad, this.fuenteNueva(), n.proyecto, n.partida];
+    return partes.every(Boolean) ? partes.join('|') : '';
+  });
+
+  /** La combinación capturada como nueva ya está en el presupuesto: se usa tal cual. */
+  yaExiste = computed(() => this.porClave().get(this.claveNueva()));
+
+  cambiarNueva(campo: 'unidad' | 'fuente' | 'proyecto' | 'partida', valor: string): void {
+    this.nueva.update((n) => ({ ...n, [campo]: valor }));
   }
 
   disponibleMes(clave: string | undefined, mes: number | null): number | null {
@@ -108,7 +117,7 @@ export class ModificacionFormComponent {
     return Math.max(0, importe - centavos(l.disponible), importe - delMes) / 100;
   });
 
-  traspasoOtraFuente = computed(() => this.tipo() === 'traspaso' && !!this.lineaOrigen() && !!this.lineaDestino() && this.lineaOrigen()!.fuente !== this.lineaDestino()!.fuente);
+  traspasoOtraFuente = computed(() => this.tipo() === 'traspaso' && !this.destinoNuevo() && !!this.lineaOrigen() && !!this.lineaDestino() && this.lineaOrigen()!.fuente !== this.lineaDestino()!.fuente);
 
   cambiarTipo(t: Tipo): void {
     this.tipo.set(t);
@@ -123,6 +132,10 @@ export class ModificacionFormComponent {
     }
   }
 
+  private claveDestino(): string | null {
+    return (this.destinoNuevo() ? this.claveNueva() : this.destino()) || null;
+  }
+
   guardar(): void {
     this.guardando.set(true);
     this.errores.set({});
@@ -131,7 +144,8 @@ export class ModificacionFormComponent {
       .guardar({
         tipo: this.tipo(),
         origen: this.usaOrigen() ? this.origen() || null : null,
-        destino: this.usaDestino() ? this.destino() || null : null,
+        destino: this.usaDestino() ? this.claveDestino() : null,
+        destino_nueva: this.usaDestino() && this.destinoNuevo(),
         origen_mes: this.usaOrigen() ? this.origenMes() : null,
         destino_mes: this.usaDestino() ? this.destinoMes() : null,
         importe: this.importe(),

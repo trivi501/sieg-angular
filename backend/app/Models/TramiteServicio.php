@@ -55,6 +55,11 @@ class TramiteServicio extends Model
     /** Servicios y combustible ya con suficiencia (paso 1) a los que les falta generar requisición, OC y CLC (paso 2). */
     public const TEXTO_FALTA_GENERAR = 'Con suficiencia, falta generar';
 
+    /** Enviado a validar y con todas sus facturas ya validadas: lo que sigue según el tipo. */
+    public const TEXTO_FACTURAS_VALIDADAS = 'Facturas validadas, falta suficiencia';
+
+    public const TEXTO_FACTURAS_VALIDADAS_FONDO = 'Facturas validadas, falta generar CLC';
+
     /** Estados en los que el área todavía puede subir, quitar o clasificar facturas. */
     public const EDITABLES = ['captura', 'rechazado'];
 
@@ -73,18 +78,45 @@ class TramiteServicio extends Model
     }
 
     /**
-     * Texto del estado. Validar la suficiencia no cambia el estado (sigue por validar hasta generar), así que se
-     * aclara para que no parezca que el trámite ya validado sigue pendiente.
+     * Texto del estado. Validar las facturas o la suficiencia no cambia el estado guardado (sigue por validar hasta
+     * generar), así que se aclara para que no parezca que lo ya validado sigue pendiente.
      */
     public function estadoTexto(): string
     {
-        return $this->estadoClave() === 'falta_generar' ? self::TEXTO_FALTA_GENERAR : (self::ESTADOS[$this->estado] ?? $this->estado);
+        return match ($this->estadoClave()) {
+            'falta_generar' => self::TEXTO_FALTA_GENERAR,
+            'facturas_validadas' => $this->esFondo() ? self::TEXTO_FACTURAS_VALIDADAS_FONDO
+                : ($this->suficiencia === false ? 'Facturas validadas, sin suficiencia' : self::TEXTO_FACTURAS_VALIDADAS),
+            default => self::ESTADOS[$this->estado] ?? $this->estado,
+        };
     }
 
-    /** Estado para mostrar y filtrar: el guardado, o falta_generar si ya tiene suficiencia y sigue por validar. */
+    /**
+     * Estado para mostrar y filtrar: el guardado o, mientras sigue por validar, falta_generar (ya con suficiencia) o
+     * facturas_validadas (quien valida ya validó todas sus facturas).
+     */
     public function estadoClave(): string
     {
-        return $this->estado === 'por_validar' && $this->suficiencia === true ? 'falta_generar' : $this->estado;
+        if ($this->estado !== 'por_validar') {
+            return $this->estado;
+        }
+        if ($this->suficiencia === true) {
+            return 'falta_generar';
+        }
+
+        return $this->revisaPorFactura() && $this->facturasValidadas() ? 'facturas_validadas' : 'por_validar';
+    }
+
+    /** Tiene facturas y quien valida ya validó todas (ninguna por revisar ni no validada). */
+    public function facturasValidadas(): bool
+    {
+        // En la lista vienen ya contadas (una consulta para toda la página).
+        if (isset($this->facturas_count, $this->facturas_validadas_count)) {
+            return $this->facturas_count > 0 && $this->facturas_count === $this->facturas_validadas_count;
+        }
+        $revisiones = $this->relationLoaded('facturas') ? $this->facturas->pluck('revision') : $this->facturas()->pluck('revision');
+
+        return $revisiones->isNotEmpty() && $revisiones->every(fn ($r) => $r === 'validada');
     }
 
     public function facturas()

@@ -52,6 +52,7 @@ class OrdenCompraController extends Controller
         $delTaller = $user->can('vehiculos-mantenimiento');
 
         $query = OrdenCompra::query()
+            ->where('año', \App\Models\EjercicioFiscal::seleccionado())
             ->where('sin_factura', false) // los apoyos sin factura (AP-…) no son órdenes de compra
             ->when(! $todas, fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('requisicion', fn ($r) => $r->whereIn('id_cat_egreso_unidad_administrativa', $propias ?: [0]))
@@ -219,11 +220,17 @@ class OrdenCompraController extends Controller
     }
 
     /**
-     * Recursos Materiales y Control Presupuestal corrigen la fecha de la orden de compra: debe ser del
-     * mismo año del folio, no futura y no posterior al pago registrado.
+     * Recursos Materiales y Control Presupuestal (ordenes-compra-fecha) corrigen la fecha de cualquier orden de
+     * compra; el enlace de cada secretaría (requisiciones-create), la de las suyas. Debe ser del mismo año del folio,
+     * no futura y no posterior al pago registrado.
      */
     public function cambiarFecha(Request $request, OrdenCompra $ordenCompra): JsonResponse
     {
+        $user = $request->user();
+        if (! $user->can('ordenes-compra-fecha') && \App\Services\PresupuestoService::clavesUnidadVisibles($user) !== null) {
+            abort_unless(in_array((int) $ordenCompra->requisicion?->id_cat_egreso_unidad_administrativa,
+                EgresoUnidadAdministrativa::idsMismaClave($user->id_cat_egreso_unidad_administrativa), true), 403, 'Esta orden de compra no pertenece a tu área.');
+        }
         if ($ordenCompra->cancelada_at) {
             return $this->error('La orden de compra está cancelada.');
         }

@@ -101,6 +101,10 @@ export class NominaSecretariasService {
     return this.http.post<VistaPreviaNomina>(`${this.api}/previsualizar`, this.formulario(archivo));
   }
 
+  deducciones(archivo: File) {
+    return this.http.post(`${this.api}/deducciones`, this.formulario(archivo), { responseType: 'blob' });
+  }
+
   generar(archivo: File, datos: DatosGenerar) {
     return this.http.post<{ id: number; message: string }>(`${this.api}/generar`, this.formulario(archivo, { ...datos }));
   }

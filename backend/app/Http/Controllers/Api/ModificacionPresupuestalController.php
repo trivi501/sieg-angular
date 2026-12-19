@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EgresoFuenteFinanciamiento;
+use App\Models\EgresoObjetoGasto;
+use App\Models\EgresoProyecto;
 use App\Models\EgresoRequisicion;
 use App\Models\EgresoUnidadAdministrativa;
+use App\Models\EjercicioFiscal;
 use App\Models\Firmante;
 use App\Models\ModificacionPresupuestal;
 use App\Models\PresupuestoEgreso;
@@ -41,7 +45,8 @@ class ModificacionPresupuestalController extends Controller
     public function index(Request $request): JsonResponse
     {
         $claves = PresupuestoService::clavesUnidadVisibles($request->user());
-        $query = $this->aplicarAlcance(ModificacionPresupuestal::with('solicitante:id,name', 'autorizador:id,name'), $claves);
+        $query = $this->aplicarAlcance(ModificacionPresupuestal::with('solicitante:id,name', 'autorizador:id,name'), $claves)
+            ->where('año', EjercicioFiscal::seleccionado());
 
         foreach (['tipo', 'estado'] as $campo) {
             if ($filtro = $request->input($campo)) {
@@ -124,7 +129,24 @@ class ModificacionPresupuestalController extends Controller
             'destinoSugerido' => $destinoSugerido,
             'importeSugerido' => $faltanteSugerido,
             'captura' => $this->captura(),
+            // Para que el receptor sea una línea que todavía no existe (p. ej. una fuente de financiamiento nueva).
+            'catalogos' => $this->catalogosLinea($claves),
         ]);
+    }
+
+    /** Catálogos activos para armar una línea nueva; las unidades, solo las que el usuario puede ver. */
+    private function catalogosLinea(?array $claves): array
+    {
+        $opciones = fn ($query) => $query->where('activo', true)->orderBy('clave')->get(['clave', 'nombre'])
+            ->map(fn ($x) => ['clave' => trim((string) $x->clave), 'nombre' => trim((string) $x->nombre)])->unique('clave')->values();
+
+        return [
+            'unidades' => $opciones(EgresoUnidadAdministrativa::when($claves !== null, fn ($q) => $q->whereIn('clave', $claves ?: ['__ninguna__']))),
+            'fuentes' => $opciones(EgresoFuenteFinanciamiento::query()),
+            'proyectos' => $opciones(EgresoProyecto::query()),
+            'partidas' => $opciones(EgresoObjetoGasto::query())
+                ->when(PresupuestoService::restringeCapitulo1000(auth()->user()), fn ($ps) => $ps->reject(fn ($p) => PresupuestoService::esCapitulo1000($p['clave'])))->values(),
+        ];
     }
 
     public function store(Request $request): JsonResponse
@@ -135,6 +157,7 @@ class ModificacionPresupuestalController extends Controller
             'tipo' => ['required', Rule::in(array_keys(ModificacionPresupuestal::TIPOS))],
             'origen' => 'nullable|required_if:tipo,traspaso,reduccion|string|max:400',
             'destino' => 'nullable|required_if:tipo,traspaso,ampliacion|string|max:400|different:origen',
+            'destino_nueva' => 'boolean', // el receptor todavía no existe en el presupuesto
             'origen_mes' => 'nullable|required_if:tipo,traspaso,reduccion|integer|between:'.$this->mesActual().',12',
             'destino_mes' => 'nullable|required_if:tipo,traspaso,ampliacion|integer|between:'.$this->mesActual().',12',
             'importe' => 'required|numeric|min:0.01|max:9999999999',
@@ -159,7 +182,7 @@ class ModificacionPresupuestalController extends Controller
 
         $claves = PresupuestoService::clavesUnidadVisibles($request->user());
         $origen = $usaOrigen ? $this->lineaPermitida($validated['origen'], $claves, 'origen') : null;
-        $destino = $usaDestino ? $this->lineaPermitida($validated['destino'], $claves, 'destino') : null;
+        $destino = $usaDestino ? $this->lineaPermitida($validated['destino'], $claves, 'destino', (bool) ($validated['destino_nueva'] ?? false)) : null;
         $importe = round((float) $validated['importe'], 2);
 
         if ($origen && $destino && $origen['fuente'] !== $destino['fuente']) {
@@ -214,8 +237,8 @@ class ModificacionPresupuestalController extends Controller
             ],
             'tipos' => ModificacionPresupuestal::TIPOS,
             'meses' => SaldosMensuales::MESES,
-            'origen' => ($c = $modificacion->claveLinea('origen')) ? $this->presupuesto->linea($c) : null,
-            'destino' => ($c = $modificacion->claveLinea('destino')) ? $this->presupuesto->linea($c) : null,
+            'origen' => ($c = $modificacion->claveLinea('origen')) ? $this->presupuesto->linea($c, null, (int) $modificacion->año) : null,
+            'destino' => ($c = $modificacion->claveLinea('destino')) ? $this->presupuesto->linea($c, null, (int) $modificacion->año) : null,
             'puedeResolver' => $modificacion->estado === 'pendiente' && $request->user()->can('modificaciones-autorizar'),
         ]);
     }
@@ -231,10 +254,10 @@ class ModificacionPresupuestalController extends Controller
         $firmante = Firmante::titularDe($modificacion->solicitante()->with('regidor')->first(), 'modificacion_presupuestal', $unidad?->id_cat_egreso_unidad_administrativa, $modificacion->created_at);
 
         // Tipo de gasto de cada partida (columna del presupuesto importado).
-        $tipoGasto = fn (string $lado) => $modificacion->{"{$lado}_clave"} === null ? null : PresupuestoEgreso::query()
+        $tipoGasto = fn (string $lado) => $modificacion->{"{$lado}_clave"} === null ? null : PresupuestoEgreso::where('ejercicio', $modificacion->año)
             ->where('CLAVE', $modificacion->{"{$lado}_clave"})->where('CLAVE3', $modificacion->{"{$lado}_fuente"})
             ->where('CLAVE6', $modificacion->{"{$lado}_proyecto"})->where('PARTIDA', $modificacion->{"{$lado}_partida"})
-            ->value('TIPO_DE_GASTO');
+            ->value('TIPO_DE_GASTO') ?? EgresoObjetoGasto::where('clave', $modificacion->{"{$lado}_partida"})->value('tipo_gasto');
 
         $pdf = Pdf::loadView('modificaciones-presupuestales.pdf', [
             'modificacion' => $modificacion,
@@ -262,8 +285,14 @@ class ModificacionPresupuestalController extends Controller
                 throw ValidationException::withMessages(['observaciones' => 'Esta modificación ya fue resuelta.']);
             }
 
-            $origen = ($c = $mod->claveLinea('origen')) ? $this->presupuesto->linea($c) : null;
-            $destino = ($c = $mod->claveLinea('destino')) ? $this->presupuesto->linea($c) : null;
+            $año = (int) $mod->año;
+            $origen = ($c = $mod->claveLinea('origen')) ? $this->presupuesto->linea($c, null, $año) : null;
+            $destino = ($c = $mod->claveLinea('destino')) ? $this->presupuesto->linea($c, null, $año) : null;
+            // Receptor que todavía no existe: se da de alta en $0 y la modificación le da su vigente.
+            if ($c && ! $destino && ($nueva = $this->presupuesto->lineaDeCatalogos($c))) {
+                PresupuestoEgreso::create(['ejercicio' => $año, ...$nueva]);
+                $destino = $this->presupuesto->linea($c, null, $año);
+            }
 
             if (($mod->claveLinea('origen') && ! $origen) || ($mod->claveLinea('destino') && ! $destino)) {
                 throw ValidationException::withMessages(['observaciones' => 'Una de las líneas ya no existe en el presupuesto importado.']);
@@ -325,7 +354,7 @@ class ModificacionPresupuestalController extends Controller
         $modificaciones = collect($paginado->items());
         $claves = $modificaciones->flatMap(fn ($m) => [$m->claveLinea('origen'), $m->claveLinea('destino')])->filter()->unique()->values();
 
-        $lineas = $claves->isEmpty() ? collect() : $this->presupuesto->lineas($claves->map(fn ($c) => explode('|', $c)[0])->unique()->values()->all())->keyBy('clave');
+        $lineas = $claves->isEmpty() ? collect() : $this->presupuesto->lineas($claves->map(fn ($c) => explode('|', $c)[0])->unique()->values()->all(), null, (int) $modificaciones->first()->año)->keyBy('clave');
         $porAño = $claves->isEmpty() ? collect() : $modificaciones->groupBy('año')->map(fn ($ms) => (new SaldosMensuales)->disponiblesPorMes((int) $ms->first()->año, $claves->all()));
 
         return $paginado->through(function ($m) use ($lineas, $porAño) {
@@ -359,10 +388,17 @@ class ModificacionPresupuestalController extends Controller
         }
     }
 
-    private function lineaPermitida(string $clave, ?array $clavesUnidad, string $campo): array
+    private function lineaPermitida(string $clave, ?array $clavesUnidad, string $campo, bool $nueva = false): array
     {
         $unidad = explode('|', $clave)[0];
         $linea = $this->presupuesto->linea($clave);
+        if (! $linea && $nueva) {
+            if (! $p = $this->presupuesto->lineaDeCatalogos($clave)) {
+                throw ValidationException::withMessages([$campo => 'Elige la secretaría, la fuente, el proyecto y la partida de la línea nueva (deben estar activos en Catálogos).']);
+            }
+            $linea = ['clave' => $clave, 'unidad_clave' => $p['CLAVE'], 'unidad' => trim($p['UNIDAD_ADMINISTRATIVA']), 'fuente' => $p['CLAVE3'],
+                'proyecto' => $p['CLAVE6'], 'partida' => $p['PARTIDA'], 'nombre_partida' => trim($p['NOMBRE_PARTIDA']), 'vigente' => 0.0, 'disponible' => 0.0];
+        }
 
         if (! $linea || ($clavesUnidad !== null && ! in_array($unidad, $clavesUnidad, true))) {
             throw ValidationException::withMessages([$campo => 'Esa línea de presupuesto no existe o no pertenece a tu secretaría.']);

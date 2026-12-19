@@ -3,11 +3,18 @@ import { CanActivateFn, Router } from '@angular/router';
 
 import { AuthService } from './auth.service';
 
-/** Rutas del panel: requiere sesión. */
+/** Rutas del panel: requiere sesión y, si entró con la contraseña genérica, haberla cambiado. */
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
-  return auth.isAuthenticated() ? true : inject(Router).createUrlTree(['/login'], { queryParams: { volver: state.url } });
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login'], { queryParams: { volver: state.url } });
+  }
+  return auth.user()?.debe_cambiar_password ? router.createUrlTree(['/cambiar-contrasena']) : true;
 };
+
+/** Cambiar contraseña: solo requiere sesión. */
+export const sesionGuard: CanActivateFn = () => inject(AuthService).isAuthenticated() || inject(Router).createUrlTree(['/login']);
 
 /** Login: si ya hay sesión, va al inicio. */
 export const guestGuard: CanActivateFn = () => {

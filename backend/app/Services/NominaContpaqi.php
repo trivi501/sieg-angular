@@ -119,7 +119,7 @@ final class NominaContpaqi
             // Columnas de concepto: percepciones hasta *TOTAL* *PERCEPCIONES*, deducciones hasta *TOTAL* *DEDUCCIONES*.
             $columnas = [];
             $tipo = 'percepcion';
-            [$colTotal, $periodo] = [null, null];
+            [$colTotal, $colDeducciones, $periodo] = [null, null, null];
             foreach ($filas[$encabezado] as $c => $titulo) {
                 $titulo = self::texto($titulo);
                 if ($c < 2 || $titulo === null) {
@@ -128,6 +128,11 @@ final class NominaContpaqi
                 $k = self::clave($titulo);
                 if ($k === 'TOTALPERCEPCIONES') {
                     [$tipo, $colTotal] = ['deduccion', $c];
+
+                    continue;
+                }
+                if ($k === 'TOTALDEDUCCIONES') {
+                    $colDeducciones = $c;
 
                     continue;
                 }
@@ -146,6 +151,7 @@ final class NominaContpaqi
 
             $departamentos = [];
             [$actual, $empleados, $percepciones] = [null, 0, 0.0];
+            $detalle = []; // deducciones de cada empleado (para ExcelDeducciones)
             foreach ($filas as $n => $fila) {
                 if ($n <= $encabezado) {
                     continue;
@@ -165,6 +171,14 @@ final class NominaContpaqi
 
                     continue;
                 }
+                $deducciones = [];
+                foreach ($columnas as $c => $col) {
+                    if ($col['tipo'] === 'deduccion' && ($v = self::numero($fila[$c] ?? null)) != 0) {
+                        $deducciones[$col['concepto']] = ($deducciones[$col['concepto']] ?? 0) + $v;
+                    }
+                }
+                $detalle[] = ['departamento' => $actual, 'codigo' => $a, 'nombre' => self::texto($fila[1] ?? null) ?? '', 'deducciones' => $deducciones,
+                    'total' => $colDeducciones !== null ? self::numero($fila[$colDeducciones] ?? null) : array_sum($deducciones)];
                 $departamentos[$actual]['empleados']++;
                 $empleados++;
                 foreach ($columnas as $c => $col) {
@@ -183,6 +197,7 @@ final class NominaContpaqi
                 'total_percepciones' => round($percepciones, 2),
                 'columnas' => $columnas,
                 'departamentos' => array_values($departamentos),
+                'detalle' => $detalle,
             ];
         }
 

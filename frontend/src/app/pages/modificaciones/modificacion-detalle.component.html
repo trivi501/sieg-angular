@@ -91,6 +91,8 @@
                   }
                 </small>
               }
+            } @else if (x.lado === 'destino' && m.estado !== 'autorizada') {
+              <p class="text-info mb-0">Línea nueva: todavía no está en el presupuesto; se da de alta al aceptar la modificación.</p>
             } @else {
               <p class="text-danger mb-0">La línea ya no existe en el presupuesto importado.</p>
             }

@@ -7,6 +7,9 @@
 <div class="card">
 <div class="card-body">
   <form [formGroup]="form" (ngSubmit)="guardar()">
+    @if (aviso()) {
+      <div class="alert alert-success py-2">{{ aviso() }}</div>
+    }
     @if (error()) {
       <div class="alert alert-danger py-2">{{ error() }}</div>
     }
@@ -44,19 +47,6 @@
           [class.is-invalid]="errores()['email'] || (form.controls.email.touched && form.controls.email.invalid)"
         />
         <div class="invalid-feedback">{{ errores()['email'] ?? 'Escribe un correo válido.' }}</div>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label" for="password">Contraseña</label>
-        <input
-          id="password"
-          type="password"
-          class="form-control"
-          formControlName="password"
-          autocomplete="new-password"
-          [placeholder]="id ? 'Dejar vacío para no cambiarla' : ''"
-          [class.is-invalid]="errores()['password'] || (form.controls.password.touched && form.controls.password.invalid)"
-        />
-        <div class="invalid-feedback">{{ errores()['password'] ?? 'Mínimo 10 caracteres, con mayúsculas, minúsculas y números.' }}</div>
       </div>
 
       <div class="col-12">
@@ -127,6 +117,9 @@
     <div class="d-flex gap-2 mt-4">
       <button type="submit" class="btn btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
       <a routerLink="/usuarios" class="btn btn-outline-secondary">Cancelar</a>
+      @if (id && auth.user()?.id !== id) {
+        <button type="button" class="btn btn-outline-secondary ms-auto" (click)="restablecer()" appAccion="Restablecer contraseña" icono="key"></button>
+      }
     </div>
   </form>
 </div>

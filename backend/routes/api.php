@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\TesoreriaController;
 use App\Http\Controllers\Api\TramiteServicioController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VehiculoMantenimientoController;
+use App\Http\Middleware\ExigirCambioPassword;
 use App\Http\Middleware\PermisoCatalogo;
 use Illuminate\Support\Facades\Route;
 
@@ -34,9 +35,10 @@ use Illuminate\Support\Facades\Route;
 // Además de los 5 intentos por correo e IP de AuthController, 20 por minuto por IP (varios correos desde un mismo equipo).
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:20,1');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', ExigirCambioPassword::class])->group(function () {
     Route::get('me', [AuthController::class, 'me']);
     Route::post('logout', [AuthController::class, 'logout']);
+    Route::put('cambiar-password', [AuthController::class, 'cambiarPassword'])->middleware('throttle:10,1');
     // Panel de inicio: cada parte la acota el controlador según los permisos.
     Route::get('panel', [PanelController::class, 'index']);
 
@@ -45,6 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('users', [UserController::class, 'store'])->middleware('permission:users-create');
     Route::get('users/{user}', [UserController::class, 'show'])->middleware('permission:users-edit');
     Route::put('users/{user}', [UserController::class, 'update'])->middleware('permission:users-edit');
+    Route::post('users/{user}/restablecer-password', [UserController::class, 'restablecerPassword'])->whereNumber('user')->middleware('permission:users-edit');
     Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware('permission:users-delete');
 
     Route::get('roles', [RoleController::class, 'index'])->middleware('permission:roles-index');
@@ -59,6 +62,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('permissions/{permission}', [PermissionController::class, 'show'])->middleware('permission:permisos-edit');
     Route::put('permissions/{permission}', [PermissionController::class, 'update'])->middleware('permission:permisos-edit');
     Route::delete('permissions/{permission}', [PermissionController::class, 'destroy'])->middleware('permission:permisos-delete');
+
+    // Ejercicios fiscales para el selector de la barra superior.
+    Route::get('ejercicios', [PresupuestoController::class, 'ejercicios']);
 
     // Presupuesto (SIEG: routes/web.php). Alta, edición, importación y borrado además exigen rol Admin.
     Route::get('presupuesto', [PresupuestoController::class, 'index'])->middleware('permission:presupuesto-index');
@@ -111,7 +117,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('ordenes-compra/{ordenCompra}/factura-pdf', [OrdenCompraController::class, 'descargarPdf'])->middleware('permission:requisiciones-index');
         Route::post('ordenes-compra/{ordenCompra}/factura-pdf', [OrdenCompraController::class, 'cargarPdf'])->middleware('permission:ordenes-compra-create|vehiculos-mantenimiento');
         Route::post('ordenes-compra/{ordenCompra}/proveedor', [OrdenCompraController::class, 'cambiarProveedor'])->middleware('permission:ordenes-compra-create|vehiculos-mantenimiento');
-        Route::post('ordenes-compra/{ordenCompra}/fecha', [OrdenCompraController::class, 'cambiarFecha'])->middleware('permission:ordenes-compra-fecha');
+        Route::post('ordenes-compra/{ordenCompra}/fecha', [OrdenCompraController::class, 'cambiarFecha'])->middleware('permission:ordenes-compra-fecha|requisiciones-create');
         Route::post('ordenes-compra/{ordenCompra}/verificar-sat', [OrdenCompraController::class, 'verificarSat'])->middleware('permission:ordenes-compra-verificar-sat');
         Route::post('ordenes-compra/{ordenCompra}/refacturar', [OrdenCompraController::class, 'refacturar'])->middleware('permission:ordenes-compra-refacturar');
         Route::post('ordenes-compra/{ordenCompra}/cancelar', [OrdenCompraController::class, 'cancelar'])->middleware('permission:ordenes-compra-cancelar');
@@ -285,12 +291,14 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('partidas', [NominaSecretariaController::class, 'subirPartidas']);
             Route::put('departamentos/{departamento}', [NominaSecretariaController::class, 'guardarDepartamento'])->whereNumber('departamento');
             Route::post('previsualizar', [NominaSecretariaController::class, 'previsualizar']);
+            Route::post('deducciones', [NominaSecretariaController::class, 'deducciones']);
             Route::post('generar', [NominaSecretariaController::class, 'generar']);
         });
         Route::whereNumber(['nomina', 'renglon'])->group(function () {
             Route::get('{nomina}', [NominaController::class, 'show'])->middleware('permission:nomina-index');
             Route::put('{nomina}', [NominaController::class, 'update'])->middleware('permission:nomina-create');
             Route::get('{nomina}/archivo', [NominaController::class, 'archivo'])->middleware('permission:nomina-index');
+            Route::get('{nomina}/deducciones', [NominaController::class, 'deducciones'])->middleware('permission:nomina-index');
             Route::post('{nomina}/importar', [NominaController::class, 'importar'])->middleware('permission:nomina-create');
             Route::post('{nomina}/renglones', [NominaController::class, 'agregarRenglon'])->middleware('permission:nomina-create');
             Route::delete('{nomina}/renglones/{renglon}', [NominaController::class, 'quitarRenglon'])->middleware('permission:nomina-create');

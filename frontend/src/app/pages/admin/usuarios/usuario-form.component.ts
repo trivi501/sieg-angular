@@ -5,17 +5,22 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { erroresDe } from 'src/app/core/api';
 import { AdminService, OpcionesUsuario, UsuarioDetalle } from '../admin.service';
+import { AuthService } from 'src/app/core/auth/auth.service';
+import { AccionComponent } from 'src/app/shared/accion.component';
+import { DialogoService } from 'src/app/shared/dialogo.service';
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
 
 /** Alta y edición de usuario (SIEG: settings/users/create y edit). */
 @Component({
   selector: 'app-usuario-form',
-  imports: [SelectBusquedaDirective, ReactiveFormsModule, RouterLink],
+  imports: [AccionComponent, SelectBusquedaDirective, ReactiveFormsModule, RouterLink],
   templateUrl: './usuario-form.component.html'
 })
 export class UsuarioFormComponent {
   private admin = inject(AdminService);
   private router = inject(Router);
+  private dialogo = inject(DialogoService);
+  protected auth = inject(AuthService);
 
   readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id')) || undefined;
 
@@ -24,8 +29,6 @@ export class UsuarioFormComponent {
     titulo: [''],
     cargo: [''],
     email: ['', [Validators.required, Validators.email]],
-    // En la edición la contraseña es opcional: vacía no se cambia.
-    password: ['', this.id ? [Validators.minLength(10)] : [Validators.required, Validators.minLength(10)]],
     pertenece: ['secretaria' as 'secretaria' | 'regidor'],
     id_cat_egreso_unidad_administrativa: [null as number | null],
     regidor_id: [null as number | null],
@@ -36,11 +39,13 @@ export class UsuarioFormComponent {
   errores = signal<Record<string, string>>({});
   error = signal('');
   guardando = signal(false);
+  /** Contraseña restablecida. */
+  aviso = signal('');
 
   constructor() {
     this.admin.opcionesUsuario(this.id).subscribe((o) => this.opciones.set(o));
     if (this.id) {
-      this.admin.usuario(this.id).subscribe((u) => this.form.patchValue({ ...u, password: '' }));
+      this.admin.usuario(this.id).subscribe((u) => this.form.patchValue(u));
     }
   }
 
@@ -51,6 +56,22 @@ export class UsuarioFormComponent {
   alternarRol(id: number, marcado: boolean): void {
     const actuales = this.form.controls.roles.value ?? [];
     this.form.controls.roles.setValue(marcado ? [...actuales, id] : actuales.filter((r) => r !== id));
+  }
+
+  async restablecer(): Promise<void> {
+    const acepta = await this.dialogo.confirmar(
+      `La contraseña de ${this.form.controls.name.value} regresará a la genérica y se cerrarán sus sesiones. Al entrar tendrá que cambiarla.`,
+      { titulo: 'Restablecer contraseña', aceptar: 'Restablecer' }
+    );
+    if (!acepta || !this.id) {
+      return;
+    }
+    this.aviso.set('');
+    this.error.set('');
+    this.admin.restablecerContrasena(this.id).subscribe({
+      next: (r) => this.aviso.set(r.message),
+      error: (e: HttpErrorResponse) => this.error.set(erroresDe(e).mensaje)
+    });
   }
 
   guardar(): void {
@@ -64,7 +85,8 @@ export class UsuarioFormComponent {
     this.error.set('');
 
     this.admin.guardarUsuario(this.form.getRawValue() as UsuarioDetalle, this.id).subscribe({
-      next: () => this.router.navigate(['/usuarios']),
+      // En el alta, la lista muestra el mensaje con la contraseña genérica.
+      next: (r) => this.router.navigate(['/usuarios'], { state: { mensaje: r.message } }),
       error: (e: HttpErrorResponse) => {
         const { campos, mensaje } = erroresDe(e);
         this.errores.set(campos);

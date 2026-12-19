@@ -25,6 +25,33 @@ class EjercicioFiscal extends Model
         return ['activo' => 'boolean', 'año' => 'integer', 'captura_dia_inicio' => 'integer', 'captura_dia_fin' => 'integer'];
     }
 
+    /** Encabezado con el ejercicio elegido en la barra superior (core/ejercicio.service.ts). */
+    public const ENCABEZADO = 'X-Ejercicio';
+
+    public static function actual(): int
+    {
+        return (int) now('America/Mexico_City')->format('Y');
+    }
+
+    /**
+     * Ejercicio que se está consultando: el elegido en la barra superior o, si no se eligió, el año en curso. Solo
+     * para consultas y para el presupuesto; los documentos nuevos siempre son del año en curso.
+     */
+    public static function seleccionado(): int
+    {
+        $año = (int) request()->header(self::ENCABEZADO);
+
+        return $año >= 2000 && $año <= 2100 ? $año : self::actual();
+    }
+
+    /** Mes hasta el que se consultan los saldos: el actual en el ejercicio en curso, diciembre en uno anterior, enero en uno futuro. */
+    public static function mesDe(int $año): int
+    {
+        $hoy = now('America/Mexico_City');
+
+        return $año === $hoy->year ? $hoy->month : ($año < $hoy->year ? 12 : 1);
+    }
+
     /** Un ejercicio registrado y cerrado no admite documentos nuevos; uno sin registrar no se bloquea. */
     public static function estaCerrado(int $año): bool
     {

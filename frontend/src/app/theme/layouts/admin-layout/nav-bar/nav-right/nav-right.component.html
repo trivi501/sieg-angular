@@ -1,4 +1,38 @@
 <ul class="list-unstyled">
+  <!-- Ejercicio fiscal que se consulta (core/ejercicio.service.ts) -->
+  <li class="pc-h-item" ngbDropdown>
+    <a
+      href="javascript:void(0)"
+      class="pc-head-link dropdown-toggle arrow-none me-0 bg-gray-200 boton-ejercicio"
+      [class.otro]="ejercicio.esOtro()"
+      ngbDropdownToggle
+      title="Ejercicio fiscal"
+      [attr.aria-label]="'Ejercicio fiscal ' + ejercicio.elegido()"
+    >
+      <i antIcon type="calendar" theme="outline"></i>
+      <span class="fw-semibold">{{ ejercicio.elegido() }}</span>
+    </a>
+    <div class="dropdown-menu-end pc-h-dropdown" ngbDropdownMenu>
+      <div class="dropdown-header">
+        <h5 class="m-0">Ejercicio fiscal</h5>
+        <small class="text-muted">Presupuesto, requisiciones, trámites y reportes.</small>
+      </div>
+      <div class="dropdown-divider mt-0"></div>
+      @for (e of ejercicio.ejercicios(); track e.anio) {
+        <button type="button" class="dropdown-item opcion-tema" [class.activo]="ejercicio.elegido() === e.anio" (click)="ejercicio.cambiar(e.anio)">
+          <span class="flex-grow-1 text-start fw-semibold">{{ e.anio }}</span>
+          @if (e.anio === ejercicio.actual()) {
+            <small class="text-muted">En curso</small>
+          } @else if (e.cerrado) {
+            <small class="text-muted">Cerrado</small>
+          }
+          @if (ejercicio.elegido() === e.anio) {
+            <i antIcon type="check" theme="outline" class="marca-tema"></i>
+          }
+        </button>
+      }
+    </div>
+  </li>
   <!-- Tema de la interfaz (core/tema.service.ts) -->
   <li class="pc-h-item" ngbDropdown>
     <a
@@ -88,6 +122,10 @@
           </div>
         </div>
         <div class="dropdown-divider"></div>
+        <a routerLink="/cambiar-contrasena" class="dropdown-item">
+          <i class="text-muted" antIcon theme="outline" type="lock"></i>
+          <span>Cambiar contraseña</span>
+        </a>
         <button type="button" class="dropdown-item" (click)="auth.logout()">
           <i class="text-muted" antIcon theme="outline" type="logout"></i>
           <span>Cerrar sesión</span>

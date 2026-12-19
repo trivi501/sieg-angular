@@ -53,7 +53,7 @@ final class SaldosMensuales
 
         $columnas = array_keys(DistribucionMensual::MESES);
 
-        foreach (PresupuestoEgreso::get(['CLAVE', 'CLAVE3', 'CLAVE6', 'PARTIDA', ...$columnas]) as $linea) {
+        foreach (PresupuestoEgreso::where('ejercicio', $año)->get(['CLAVE', 'CLAVE3', 'CLAVE6', 'PARTIDA', ...$columnas]) as $linea) {
             $clave = PresupuestoService::clave($linea->CLAVE, $linea->CLAVE3, $linea->CLAVE6, $linea->PARTIDA);
             $movimientos[$clave] ??= [];
 
@@ -62,7 +62,7 @@ final class SaldosMensuales
             }
         }
 
-        foreach (ModificacionPresupuestal::where('estado', 'autorizada')->whereNotNull('resuelto_at')->get() as $m) {
+        foreach (ModificacionPresupuestal::where('estado', 'autorizada')->where('año', $año)->whereNotNull('resuelto_at')->get() as $m) {
             $fecha = $m->resuelto_at->setTimezone(self::ZONA);
 
             foreach (['origen' => -1, 'destino' => 1] as $lado => $signo) {
@@ -71,11 +71,8 @@ final class SaldosMensuales
                 }
 
                 // Con periodo, el mes es el elegido en el ejercicio de la modificación.
-                [$añoMov, $mes] = $m->{"{$lado}_mes"} ? [(int) $m->año, $m->{"{$lado}_mes"}] : [$fecha->year, $fecha->month];
-
-                if ($añoMov === $año) {
-                    $sumar($clave, $mes, 'modificado', $signo * (float) $m->importe);
-                }
+                $mes = $m->{"{$lado}_mes"} ?: self::mesDelEjercicio($fecha, $año);
+                $sumar($clave, $mes, 'modificado', $signo * (float) $m->importe);
             }
         }
 
@@ -83,6 +80,7 @@ final class SaldosMensuales
             $conceptos = DB::table('tb_egreso_requisicion_detalle as d')
                 ->join('tb_egreso_requisicion as r', 'r.id_tb_egreso_requisicion', '=', 'd.id_tb_egreso_requisicion')
                 ->join('cat_egreso_unidad_administrativa as u', 'u.id_cat_egreso_unidad_administrativa', '=', 'r.id_cat_egreso_unidad_administrativa')
+                ->where('r.año', $año)
                 ->where('r.suficiencia', 1)
                 ->where('r.id_cat_egreso_requisicion_estado', '!=', 4)
                 ->whereNotNull('r.suficiencia_fecha')
@@ -93,22 +91,25 @@ final class SaldosMensuales
                 // suficiencia_fecha y cancelada_at las escribe Laravel (UTC); el mes se toma en hora local.
                 $fecha = Carbon::parse($c->suficiencia_fecha, 'UTC')->setTimezone(self::ZONA);
 
-                if ($fecha->year === $año) {
-                    $sumar($clave, $fecha->month, 'comprometido', (float) $c->monto);
-                }
+                $sumar($clave, self::mesDelEjercicio($fecha, $año), 'comprometido', (float) $c->monto);
 
                 // Cancelada: lo comprometido regresa al disponible del mes en que se canceló.
                 if ((int) $c->estado === EgresoRequisicion::CANCELADA) {
                     $cancelada = $c->cancelada_at ? Carbon::parse($c->cancelada_at, 'UTC')->setTimezone(self::ZONA) : $fecha;
-
-                    if ($cancelada->year === $año) {
-                        $sumar($clave, $cancelada->month, 'comprometido', -(float) $c->monto);
-                    }
+                    $sumar($clave, self::mesDelEjercicio($cancelada, $año), 'comprometido', -(float) $c->monto);
                 }
             }
         }
 
         return $movimientos;
+    }
+
+    /** Mes del ejercicio en que cuenta una fecha: lo que se resuelve ya terminado el año (p. ej. en enero) cuenta en diciembre. */
+    private static function mesDelEjercicio(\DateTimeInterface $fecha, int $año): int
+    {
+        $de = (int) $fecha->format('Y');
+
+        return $de === $año ? (int) $fecha->format('n') : ($de > $año ? 12 : 1);
     }
 
     /** Lo que deja un mes: asignado + modificado − comprometido. */

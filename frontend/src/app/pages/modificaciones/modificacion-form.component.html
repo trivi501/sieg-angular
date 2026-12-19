@@ -53,9 +53,9 @@
           <div [class]="usaDestino() ? 'col-lg-6' : 'col-12'">
             <div class="border rounded p-3 h-100">
               <h6>Emisor (de donde sale)</h6>
-              <input class="form-control form-control-sm mb-2" name="buscar-origen" placeholder="Buscar unidad, partida, proyecto…" [ngModel]="buscarOrigen()" (ngModelChange)="buscarOrigen.set($event)" />
-              <select class="form-select form-select-sm" name="origen" size="6" [ngModel]="origen()" (ngModelChange)="elegirOrigen($event)" [class.is-invalid]="errores()['origen']">
-                @for (l of opciones('origen'); track l.clave) {
+              <select class="form-select form-select-sm" name="origen" aria-label="Línea emisora" [ngModel]="origen()" (ngModelChange)="elegirOrigen($event)" [class.is-invalid]="errores()['origen']">
+                <option value="">Busca por secretaría, fuente, proyecto o partida…</option>
+                @for (l of opcionesOrigen(); track l.clave) {
                   <option [value]="l.clave">{{ etiqueta(l) }} — disp. {{ money(l.disponible) }}</option>
                 }
               </select>
@@ -94,13 +94,39 @@
               @if (tipo() === 'traspaso' && lineaOrigen()) {
                 <small class="text-muted d-block mb-1">Solo partidas de la fuente {{ lineaOrigen()!.fuente }}.</small>
               }
-              <input class="form-control form-control-sm mb-2" name="buscar-destino" placeholder="Buscar unidad, partida, proyecto…" [ngModel]="buscarDestino()" (ngModelChange)="buscarDestino.set($event)" />
-              <select class="form-select form-select-sm" name="destino" size="6" [ngModel]="destino()" (ngModelChange)="destino.set($event)" [class.is-invalid]="errores()['destino']">
-                @for (l of opciones('destino'); track l.clave) {
-                  <option [value]="l.clave">{{ etiqueta(l) }} — vig. {{ money(l.vigente) }}</option>
+              @if (destinoNuevo()) {
+                @for (c of camposNueva; track c.campo) {
+                  <div class="mb-2">
+                    <label class="form-label small mb-1" [for]="'nueva-' + c.campo">{{ c.etiqueta }}</label>
+                    @if (c.campo === 'fuente' && tipo() === 'traspaso') {
+                      <input id="nueva-fuente" class="form-control form-control-sm" [value]="fuenteNueva() || 'La del emisor'" disabled />
+                    } @else {
+                      <select [id]="'nueva-' + c.campo" class="form-select form-select-sm" [name]="'nueva-' + c.campo" [ngModel]="nueva()[c.campo]" (ngModelChange)="cambiarNueva(c.campo, $event)">
+                        <option value="">Seleccionar…</option>
+                        @for (x of o.catalogos[c.catalogo]; track x.clave) {
+                          <option [value]="x.clave">{{ x.clave }} {{ x.nombre }}</option>
+                        }
+                      </select>
+                    }
+                  </div>
                 }
-              </select>
-              <div class="invalid-feedback">{{ errores()['destino'] }}</div>
+                <div class="text-danger small">{{ errores()['destino'] }}</div>
+                @if (yaExiste(); as l) {
+                  <div class="text-info small">Esa línea ya está en el presupuesto (vigente {{ money(l.vigente) }}): el recurso entra a ella.</div>
+                }
+              } @else {
+                <select class="form-select form-select-sm" name="destino" aria-label="Línea receptora" [ngModel]="destino()" (ngModelChange)="destino.set($event)" [class.is-invalid]="errores()['destino']">
+                  <option value="">Busca por secretaría, fuente, proyecto o partida…</option>
+                  @for (l of opcionesDestino(); track l.clave) {
+                    <option [value]="l.clave">{{ etiqueta(l) }} — vig. {{ money(l.vigente) }}</option>
+                  }
+                </select>
+                <div class="invalid-feedback">{{ errores()['destino'] }}</div>
+              }
+              <div class="form-check mt-2">
+                <input id="destino-nuevo" name="destino-nuevo" type="checkbox" class="form-check-input" [ngModel]="destinoNuevo()" (ngModelChange)="destinoNuevo.set($event)" />
+                <label class="form-check-label small" for="destino-nuevo">La línea no está en la lista (fuente, proyecto o partida nueva)</label>
+              </div>
               <div class="row g-2 mt-1">
                 <div class="col-6">
                   <label class="form-label small mb-1" for="destino-mes">Periodo</label>
@@ -111,7 +137,7 @@
                   </select>
                 </div>
               </div>
-              @if (lineaDestino(); as l) {
+              @if (!destinoNuevo() && lineaDestino(); as l) {
                 <div class="small mt-2">
                   <div>Fuente <b>{{ l.fuente }}</b> {{ l.nombre_fuente }}</div>
                   <div>Vigente {{ money(l.vigente) }} → queda <b>{{ money(l.vigente + (importe() ?? 0)) }}</b></div>

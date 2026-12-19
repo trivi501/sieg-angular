@@ -12,6 +12,8 @@ export interface UsuarioFila {
   email: string;
   unidad: string | null;
   roles: string[];
+  /** Tiene la contraseña genérica y aún no la cambia. */
+  debe_cambiar_password: boolean;
   created_at: string | null;
 }
 
@@ -21,7 +23,6 @@ export interface UsuarioDetalle {
   titulo: string | null;
   cargo: string | null;
   email: string;
-  password?: string;
   pertenece: 'secretaria' | 'regidor';
   id_cat_egreso_unidad_administrativa: number | null;
   regidor_id: number | null;
@@ -80,6 +81,11 @@ export class AdminService {
 
   guardarUsuario(datos: UsuarioDetalle, id?: number) {
     return id ? this.http.put<Mensaje>(`${this.api}/users/${id}`, datos) : this.http.post<Mensaje>(`${this.api}/users`, datos);
+  }
+
+  /** Regresa la contraseña a la genérica; el mensaje de respuesta la dice. */
+  restablecerContrasena(id: number) {
+    return this.http.post<Mensaje>(`${this.api}/users/${id}/restablecer-password`, {});
   }
 
   eliminarUsuario(id: number) {

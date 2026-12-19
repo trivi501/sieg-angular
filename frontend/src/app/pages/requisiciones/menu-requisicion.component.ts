@@ -158,6 +158,7 @@ export class MenuRequisicionComponent {
 
     agregar(p.generarOrden, 'Generar orden de compra', 'file-add', 'orden', () => ir('oc:generar'));
     agregar(p.cambiarProveedor, 'Cambiar proveedor', 'user-switch', 'orden', () => ir('oc:proveedor'));
+    agregar(p.cambiarFechaOrden, 'Cambiar fecha de la orden', 'calendar', 'orden', () => ir('oc:fecha'));
     agregar(p.cargarXml, 'Subir factura (XML)', 'upload', 'orden', () => ir('oc:xml'));
     agregar(p.generarClc, 'Generar CLC', 'file-done', 'orden', () => ir('oc:generarClc'));
     agregar(p.generarClcSinFactura, 'Generar CLC del apoyo', 'file-done', 'orden', () => ir('clcApoyo'));

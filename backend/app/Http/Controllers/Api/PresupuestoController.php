@@ -9,6 +9,7 @@ use App\Models\EgresoFuenteFinanciamiento;
 use App\Models\EgresoObjetoGasto;
 use App\Models\EgresoProyecto;
 use App\Models\EgresoUnidadAdministrativa;
+use App\Models\EjercicioFiscal;
 use App\Models\PresupuestoEgreso;
 use App\Services\DistribucionMensual;
 use App\Services\PresupuestoService;
@@ -37,7 +38,9 @@ class PresupuestoController extends Controller
     {
         $user = $request->user();
         $visibles = PresupuestoService::clavesUnidadVisibles($user);
-        $query = PresupuestoEgreso::query()->when($visibles !== null, fn ($q) => $q->whereIn(DB::raw('TRIM(CLAVE)'), $visibles ?: ['__ninguna__']));
+        $ejercicio = EjercicioFiscal::seleccionado();
+        $mes = EjercicioFiscal::mesDe($ejercicio);
+        $query = PresupuestoEgreso::query()->where('ejercicio', $ejercicio)->when($visibles !== null, fn ($q) => $q->whereIn(DB::raw('TRIM(CLAVE)'), $visibles ?: ['__ninguna__']));
 
         $filters = $request->only(self::FILTROS);
 
@@ -55,13 +58,12 @@ class PresupuestoController extends Controller
         }
 
         // Modificado, vigente y momentos del gasto de cada línea (comprometido, devengado, pagado), por clave de línea.
-        $momentos = app(PresupuestoService::class)->lineas($visibles)->keyBy('clave');
+        $momentos = app(PresupuestoService::class)->lineas($visibles, null, $ejercicio)->keyBy('clave');
 
         // Vigente al mes de la consulta: aprobado de enero al mes actual ± modificaciones autorizadas hasta ese mes.
-        $hoy = now(SaldosMensuales::ZONA);
-        $movimientos = app(SaldosMensuales::class)->movimientos($hoy->year);
+        $movimientos = app(SaldosMensuales::class)->movimientos($ejercicio);
         $vigenteAlMes = fn (string $clave) => round(collect($movimientos[$clave] ?? [])
-            ->filter(fn ($m, $mes) => $mes <= $hoy->month)->sum(fn ($m) => $m['asignado'] + $m['modificado']), 2);
+            ->filter(fn ($m, $n) => $n <= $mes)->sum(fn ($m) => $m['asignado'] + $m['modificado']), 2);
 
         $pagina = $query->orderBy('CLAVE')->orderBy('CLAVE3')->orderBy('CLAVE6')->orderBy('PARTIDA')
             ->paginate(50)
@@ -83,12 +85,13 @@ class PresupuestoController extends Controller
             });
 
         $esAdmin = $user->hasRole(['Super Admin', 'Admin']);
-        $corrida = CorridaSaldo::where('ejercicio', $hoy->year)->where('mes', $hoy->month)->first();
+        $corrida = CorridaSaldo::where('ejercicio', $ejercicio)->where('mes', $mes)->first();
 
         return response()->json([
             ...$pagina->toArray(),
-            'mesActual' => $hoy->locale('es')->monthName,
-            'totalDescuadradas' => PresupuestoEgreso::query()
+            'ejercicio' => $ejercicio,
+            'mesActual' => SaldosMensuales::MESES[$mes],
+            'totalDescuadradas' => PresupuestoEgreso::query()->where('ejercicio', $ejercicio)
                 ->when($visibles !== null, fn ($q) => $q->whereIn(DB::raw('TRIM(CLAVE)'), $visibles ?: ['__ninguna__']))
                 ->whereRaw("ABS(COALESCE(`IMPORTE_TOTAL`, 0) - ({$sumaMeses})) >= 0.005")->count(),
             // Totales de todo lo visible (no solo de la página).
@@ -112,7 +115,7 @@ class PresupuestoController extends Controller
                 'editar' => $esAdmin && $user->can('presupuesto-edit'),
                 'importar' => $esAdmin && $user->can('presupuesto-import'),
                 'borrar' => $esAdmin && $user->can('presupuesto-delete'),
-                'correrSaldos' => $user->can('presupuesto-correr-saldos'),
+                'correrSaldos' => $ejercicio === EjercicioFiscal::actual() && $user->can('presupuesto-correr-saldos'),
             ],
         ]);
     }
@@ -124,16 +127,16 @@ class PresupuestoController extends Controller
         abort_unless($visibles === null || in_array(trim((string) $presupuesto->CLAVE), $visibles, true), 403);
 
         $clave = PresupuestoService::clave($presupuesto->CLAVE, $presupuesto->CLAVE3, $presupuesto->CLAVE6, $presupuesto->PARTIDA);
-        $saldos = app(PresupuestoService::class)->linea($clave) ?? [];
+        $saldos = app(PresupuestoService::class)->linea($clave, null, $presupuesto->ejercicio) ?? [];
 
-        $hoy = now(SaldosMensuales::ZONA);
+        $ejercicio = $presupuesto->ejercicio;
         $servicio = app(SaldosMensuales::class);
-        $movimientos = $servicio->movimientos($hoy->year);
+        $movimientos = $servicio->movimientos($ejercicio);
         $meses = [];
 
         foreach (SaldosMensuales::MESES as $mes => $nombre) {
             $m = $movimientos[$clave][$mes] ?? ['asignado' => 0.0, 'modificado' => 0.0, 'comprometido' => 0.0];
-            $corrido = $servicio->saldoCorrido($hoy->year, $mes, $clave, $movimientos);
+            $corrido = $servicio->saldoCorrido($ejercicio, $mes, $clave, $movimientos);
 
             $meses[] = [
                 'mes' => $mes,
@@ -150,9 +153,24 @@ class PresupuestoController extends Controller
             'linea' => $presupuesto->toArray(),
             'diferencia' => DistribucionMensual::diferencia($presupuesto->IMPORTE_TOTAL, $presupuesto->getAttributes()) / 100,
             'saldos' => $saldos,
-            'ejercicio' => $hoy->year,
-            'mesActual' => $hoy->month,
+            'ejercicio' => $ejercicio,
+            'mesActual' => EjercicioFiscal::mesDe($ejercicio),
             'meses' => $meses,
+        ]);
+    }
+
+    /** Ejercicios que se pueden elegir: los activos del catálogo, los que tienen presupuesto y el año en curso. */
+    public function ejercicios(): JsonResponse
+    {
+        $actual = EjercicioFiscal::actual();
+        $catalogo = EjercicioFiscal::get(['año', 'estado', 'activo'])->keyBy('año');
+        $años = $catalogo->where('activo', true)->keys()->push($actual)
+            ->merge(PresupuestoEgreso::whereNotNull('ejercicio')->distinct()->pluck('ejercicio'));
+
+        return response()->json([
+            'actual' => $actual,
+            'ejercicios' => $años->map(fn ($a) => (int) $a)->unique()->sortDesc()->values()
+                ->map(fn (int $a) => ['anio' => $a, 'cerrado' => ($catalogo[$a]->estado ?? null) === 'cerrado']),
         ]);
     }
 
@@ -191,7 +209,7 @@ class PresupuestoController extends Controller
     {
         $this->authorizeAdmin();
 
-        $linea = PresupuestoEgreso::create($this->validarLinea($request));
+        $linea = PresupuestoEgreso::create(['ejercicio' => EjercicioFiscal::seleccionado(), ...$this->validarLinea($request)]);
 
         return response()->json([
             'message' => "Partida {$linea->PARTIDA} dada de alta por $".number_format($linea->IMPORTE_TOTAL, 2).'.',
@@ -212,12 +230,13 @@ class PresupuestoController extends Controller
     {
         $this->authorizeAdmin();
 
+        $ejercicio = EjercicioFiscal::seleccionado();
         // Uno por uno dentro de un lote: la bitácora conserva cada línea borrada (con sus importes).
-        Auditoria::enLote('Eliminación de todo el presupuesto', fn () => DB::transaction(
-            fn () => PresupuestoEgreso::query()->lazyById(500, 'id_presupuesto')->each(fn ($linea) => $linea->delete()),
+        Auditoria::enLote("Eliminación de todo el presupuesto {$ejercicio}", fn () => DB::transaction(
+            fn () => PresupuestoEgreso::where('ejercicio', $ejercicio)->lazyById(500, 'id_presupuesto')->each(fn ($linea) => $linea->delete()),
         ));
 
-        return response()->json(['message' => 'Todos los registros fueron eliminados.']);
+        return response()->json(['message' => "Todos los registros del presupuesto {$ejercicio} fueron eliminados."]);
     }
 
     public function import(Request $request): JsonResponse
@@ -360,9 +379,10 @@ class PresupuestoController extends Controller
 
         // Segunda pasada: guardar. Todas las líneas importadas comparten un lote en la bitácora de auditoría.
         $archivo = $request->file('file')->getClientOriginalName();
-        Auditoria::enLote("Importación del presupuesto ({$archivo})", fn () => DB::transaction(function () use ($lineas, &$claves) {
+        $ejercicio = EjercicioFiscal::seleccionado();
+        Auditoria::enLote("Importación del presupuesto {$ejercicio} ({$archivo})", fn () => DB::transaction(function () use ($lineas, $ejercicio, &$claves) {
             foreach ($lineas as $data) {
-                PresupuestoEgreso::create($data);
+                PresupuestoEgreso::create(['ejercicio' => $ejercicio, ...$data]);
 
                 foreach (array_keys($claves) as $col) {
                     if (isset($data[$col]) && trim((string) $data[$col]) !== '') {
@@ -373,7 +393,7 @@ class PresupuestoController extends Controller
         }));
 
         $imported = count($lineas);
-        $mensaje = "Se importaron $imported registros correctamente.";
+        $mensaje = "Se importaron $imported registros correctamente al ejercicio {$ejercicio}.";
         $faltantes = $this->clavesSinCatalogo($claves);
 
         if ($faltantes !== []) {
@@ -422,7 +442,7 @@ class PresupuestoController extends Controller
             }
         }
 
-        $repetida = PresupuestoEgreso::where('CLAVE', $datos['CLAVE'])->where('CLAVE3', $datos['CLAVE3'])
+        $repetida = PresupuestoEgreso::where('ejercicio', $linea?->ejercicio ?? EjercicioFiscal::seleccionado())->where('CLAVE', $datos['CLAVE'])->where('CLAVE3', $datos['CLAVE3'])
             ->where('CLAVE6', $datos['CLAVE6'])->where('PARTIDA', $datos['PARTIDA'])
             ->when($linea, fn ($q) => $q->whereKeyNot($linea->getKey()))
             ->exists();

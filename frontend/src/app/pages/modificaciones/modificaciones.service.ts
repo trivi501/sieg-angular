@@ -77,6 +77,8 @@ export interface OpcionesModificacion {
   destinoSugerido: string | null;
   importeSugerido: number | null;
   captura: Captura;
+  /** Para que el receptor sea una línea que todavía no existe en el presupuesto. */
+  catalogos: Record<'unidades' | 'fuentes' | 'proyectos' | 'partidas', { clave: string; nombre: string }[]>;
 }
 
 export interface SaldoLinea {

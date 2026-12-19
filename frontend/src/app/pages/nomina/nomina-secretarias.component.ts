@@ -8,6 +8,7 @@ import { erroresDe } from 'src/app/core/api';
 import { money } from 'src/app/core/formato';
 import { AccionComponent } from 'src/app/shared/accion.component';
 import { DialogoService } from 'src/app/shared/dialogo.service';
+import { abrirBlob } from '../requisiciones/requisiciones.service';
 import { CatalogoNominaSecretarias, DatosGenerar, DepartamentoNomina, NominaSecretariasService, VistaPreviaNomina } from './nomina-secretarias.service';
 
 interface Aviso {
@@ -216,6 +217,18 @@ interface Aviso {
               (click)="previsualizar()"
               appAccion="Vista previa"
               icono="eye"
+              [conNombre]="true"
+            ></button>
+          </div>
+          <div class="col-md-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-success w-100"
+              [disabled]="ocupado() || !archivoNomina"
+              (click)="descargarDeducciones()"
+              appAccion="Deducciones"
+              ayuda="Excel con las deducciones por concepto, por secretaría y por empleado"
+              icono="file-excel"
               [conNombre]="true"
             ></button>
           </div>
@@ -520,6 +533,21 @@ export class NominaSecretariasComponent {
         if (v.sin_unidad.length) this.verDeptos.set(true);
       },
       error: (e: HttpErrorResponse) => this.fallo(e)
+    });
+  }
+
+  descargarDeducciones(): void {
+    if (!this.archivoNomina) return;
+    this.ocupado.set(true);
+    this.servicio.deducciones(this.archivoNomina).subscribe({
+      next: (b) => {
+        this.ocupado.set(false);
+        abrirBlob(b, 'deducciones_nomina.xlsx', true);
+      },
+      error: () => {
+        this.ocupado.set(false);
+        this.aviso.set({ tipo: 'danger', texto: 'No se pudo generar el Excel: revisa que el archivo sea la lista de raya de CONTPAQi.' });
+      }
     });
   }
 

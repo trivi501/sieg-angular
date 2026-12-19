@@ -72,6 +72,25 @@ class AuthController extends Controller
         return response()->json(['message' => 'Sesión cerrada.']);
     }
 
+    /** El usuario cambia su contraseña: por gusto o porque entró con la genérica. Sus otras sesiones se cierran. */
+    public function cambiarPassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $request->validate([
+            'current_password' => ['required', 'string', fn ($campo, $valor, $falla) => Hash::check($valor, $user->password) ?: $falla('La contraseña actual no es correcta.')],
+            'password' => ['required', 'string', 'confirmed', 'different:current_password', 'not_in:'.config('usuarios.password_generica'), UserController::reglaContrasena()],
+        ], [
+            'password.different' => 'La nueva contraseña debe ser distinta de la actual.',
+            'password.not_in' => 'Elige una contraseña distinta de la genérica.',
+            'password.confirmed' => 'La confirmación no coincide con la nueva contraseña.',
+        ]);
+
+        $user->forceFill(['password' => Hash::make($request->password), 'debe_cambiar_password' => false])->save();
+        $user->tokens()->whereKeyNot($user->currentAccessToken()->id)->delete();
+
+        return response()->json(['message' => 'Contraseña actualizada.', 'user' => $this->perfil($user)]);
+    }
+
     /** Lo que Angular necesita para menú, guards y encabezado (en SIEG eran props compartidos de Inertia). */
     private function perfil(User $user): array
     {
@@ -82,6 +101,7 @@ class AuthController extends Controller
             'name' => $user->nombreConTitulo(),
             'email' => $user->email,
             'cargo' => $user->cargo,
+            'debe_cambiar_password' => (bool) $user->debe_cambiar_password,
             'unidad' => $user->unidadAdministrativa?->nombre,
             'roles' => $user->roles->pluck('name'),
             'permissions' => $user->getAllPermissions()->pluck('name')->values(),

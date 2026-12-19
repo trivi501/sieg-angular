@@ -38,6 +38,7 @@ class UserController extends Controller
                 'email' => $user->email,
                 'unidad' => $user->unidadAdministrativa?->nombre,
                 'roles' => $user->roles->pluck('name'),
+                'debe_cambiar_password' => (bool) $user->debe_cambiar_password,
                 'created_at' => $user->created_at?->toIso8601String(),
             ]);
 
@@ -84,7 +85,6 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
-            'password' => ['required', 'string', self::reglaContrasena()],
             'roles' => 'nullable|array',
             'roles.*' => 'exists:roles,id',
             ...$this->reglasAdscripcion(),
@@ -97,16 +97,20 @@ class UserController extends Controller
         $user = User::create([
             'name' => $validated['name'],
             'email' => mb_strtolower($validated['email']),
-            'password' => Hash::make($validated['password']),
+            'password' => Hash::make(config('usuarios.password_generica')),
             ...$this->adscripcion($validated),
         ]);
-        $user->forceFill(['email_verified_at' => now()])->save();
+        // Se crea con la contraseña genérica y debe cambiarla al iniciar sesión.
+        $user->forceFill(['email_verified_at' => now(), 'debe_cambiar_password' => true])->save();
 
         if (! empty($validated['roles'])) {
             $this->sincronizarRoles($user, $validated['roles']);
         }
 
-        return response()->json(['message' => 'Usuario creado.', 'id' => $user->id], 201);
+        return response()->json([
+            'message' => "Usuario {$user->name} creado con la contraseña ".config('usuarios.password_generica').'. Deberá cambiarla al iniciar sesión.',
+            'id' => $user->id,
+        ], 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -114,7 +118,6 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'password' => ['nullable', 'string', self::reglaContrasena()],
             'roles' => 'nullable|array',
             'roles.*' => 'exists:roles,id',
             ...$this->reglasAdscripcion(),
@@ -131,17 +134,33 @@ class UserController extends Controller
             ...$this->adscripcion($validated),
         ]);
 
-        if (! empty($validated['password'])) {
-            $user->update(['password' => Hash::make($validated['password'])]);
-            // Con la contraseña nueva, sus sesiones abiertas se cierran (salvo la de quien la cambia, si es él mismo).
-            $user->tokens()->when($user->is($request->user()), fn ($q) => $q->whereKeyNot($request->user()->currentAccessToken()?->id))->delete();
-        }
-
         if (isset($validated['roles'])) {
             $this->sincronizarRoles($user, $validated['roles']);
         }
 
         return response()->json(['message' => 'Usuario actualizado.']);
+    }
+
+    /**
+     * Regresa la contraseña del usuario a la genérica (config usuarios.password_generica), lo obliga a
+     * cambiarla al iniciar sesión y cierra sus sesiones abiertas.
+     */
+    public function restablecerPassword(Request $request, User $user): JsonResponse
+    {
+        if ($user->is($request->user())) {
+            return response()->json(['message' => 'Para tu propia cuenta usa "Cambiar contraseña" en tu menú de usuario.'], 422);
+        }
+        if ($impedimento = ProteccionAdministradores::impedimentoUsuario($request->user(), $user, $user->roles()->pluck('id')->all())) {
+            return response()->json(['message' => $impedimento], 403);
+        }
+
+        $generica = config('usuarios.password_generica');
+        $user->forceFill(['password' => Hash::make($generica), 'debe_cambiar_password' => true, 'remember_token' => null])->save();
+        $user->tokens()->delete();
+
+        return response()->json([
+            'message' => "Contraseña de {$user->name} restablecida: {$generica}. Deberá cambiarla al iniciar sesión.",
+        ]);
     }
 
     public function destroy(Request $request, User $user): JsonResponse

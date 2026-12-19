@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\EgresoFuenteFinanciamiento;
+use App\Models\EgresoObjetoGasto;
+use App\Models\EgresoProyecto;
 use App\Models\EgresoRequisicion;
 use App\Models\EgresoUnidadAdministrativa;
+use App\Models\EjercicioFiscal;
 use App\Models\ModificacionPresupuestal;
 use App\Models\PresupuestoEgreso;
 use Illuminate\Support\Collection;
@@ -67,16 +71,18 @@ class PresupuestoService
     /**
      * @param  array<string>|null  $clavesUnidad  null = todas las unidades
      * @param  int|null  $excluirRequisicion  requisición que no se cuenta (la que se está validando)
+     * @param  int|null  $ejercicio  ejercicio fiscal; null = el año en curso
      */
-    public function lineas(?array $clavesUnidad = null, ?int $excluirRequisicion = null): Collection
+    public function lineas(?array $clavesUnidad = null, ?int $excluirRequisicion = null, ?int $ejercicio = null): Collection
     {
-        $presupuesto = PresupuestoEgreso::query()
+        $ejercicio ??= EjercicioFiscal::actual();
+        $presupuesto = PresupuestoEgreso::query()->where('ejercicio', $ejercicio)
             ->when($clavesUnidad !== null, fn ($q) => $q->whereIn('CLAVE', $clavesUnidad === [] ? ['__ninguna__'] : $clavesUnidad))
             ->orderBy('CLAVE')->orderBy('CLAVE3')->orderBy('CLAVE6')->orderBy('PARTIDA')
             ->get(['id_presupuesto', 'CLAVE', 'UNIDAD_ADMINISTRATIVA', 'CLAVE3', 'FUENTE_DE_FINANCIAMIENTO', 'CLAVE6', 'PROYECTO', 'PARTIDA', 'NOMBRE_PARTIDA', 'IMPORTE_TOTAL']);
 
-        $modificado = $this->modificadoPorClave();
-        [$comprometido, $enTramite, $devengado, $ejercido, $pagado] = $this->ejercidoPorClave($excluirRequisicion);
+        $modificado = $this->modificadoPorClave($ejercicio);
+        [$comprometido, $enTramite, $devengado, $ejercido, $pagado] = $this->ejercidoPorClave($excluirRequisicion, $ejercicio);
 
         return $presupuesto->map(function ($p) use ($modificado, $comprometido, $enTramite, $devengado, $ejercido, $pagado) {
             $clave = self::clave($p->CLAVE, $p->CLAVE3, $p->CLAVE6, $p->PARTIDA);
@@ -115,11 +121,48 @@ class PresupuestoService
         })->values();
     }
 
-    public function linea(string $clave, ?int $excluirRequisicion = null): ?array
+    public function linea(string $clave, ?int $excluirRequisicion = null, ?int $ejercicio = null): ?array
     {
         $unidad = explode('|', $clave)[0];
 
-        return $this->lineas([$unidad], $excluirRequisicion)->firstWhere('clave', $clave);
+        return $this->lineas([$unidad], $excluirRequisicion, $ejercicio)->firstWhere('clave', $clave);
+    }
+
+    /**
+     * Línea que todavía no existe en el presupuesto, armada con los catálogos y en $0 (p. ej. una fuente nueva que
+     * recibe su primera ampliación). Campos de PresupuestoEgreso, o null si alguna clave no está activa en su catálogo.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lineaDeCatalogos(string $clave): ?array
+    {
+        $partes = array_map('trim', explode('|', $clave));
+        if (count($partes) !== 4) {
+            return null;
+        }
+        $activo = fn (string $modelo, string $c) => $modelo::where('clave', $c)->where('activo', true);
+        $unidad = $activo(EgresoUnidadAdministrativa::class, $partes[0])->orderByDesc('año')->first();
+        $fuente = $activo(EgresoFuenteFinanciamiento::class, $partes[1])->first();
+        $proyecto = $activo(EgresoProyecto::class, $partes[2])->first();
+        $partida = $activo(EgresoObjetoGasto::class, $partes[3])->first();
+        if (! $unidad || ! $fuente || ! $proyecto || ! $partida) {
+            return null;
+        }
+
+        return [
+            'CLAVE' => $partes[0],
+            'UNIDAD_ADMINISTRATIVA' => $unidad->nombre,
+            'CLAVE3' => $partes[1],
+            'FUENTE_DE_FINANCIAMIENTO' => $fuente->nombre,
+            'CLAVE6' => $partes[2],
+            'PROYECTO' => $proyecto->nombre,
+            'PARTIDA' => $partes[3],
+            'NOMBRE_PARTIDA' => $partida->nombre,
+            'capitulo' => EgresoObjetoGasto::niveles($partida->clave)['capitulo'],
+            'TIPO_DE_GASTO' => (string) $partida->tipo_gasto,
+            'IMPORTE_TOTAL' => 0,
+            ...array_fill_keys(array_keys(DistribucionMensual::MESES), 0),
+        ];
     }
 
     /**
@@ -138,7 +181,7 @@ class PresupuestoService
             $requerido[$clave] = ($requerido[$clave] ?? 0) + (float) ($d->total ?? $d->sub_total ?? 0);
         }
 
-        return $this->suficiencia($unidadClave, $requerido, $requisicion->id_tb_egreso_requisicion, $requisicion->suficiencia === true);
+        return $this->suficiencia($unidadClave, $requerido, $requisicion->id_tb_egreso_requisicion, $requisicion->suficiencia === true, (int) $requisicion->año ?: null);
     }
 
     /**
@@ -147,9 +190,9 @@ class PresupuestoService
      *
      * @param  array<string, float>  $requerido
      */
-    public function suficiencia(string $unidadClave, array $requerido, ?int $excluirRequisicion = null, bool $yaComprometido = false): array
+    public function suficiencia(string $unidadClave, array $requerido, ?int $excluirRequisicion = null, bool $yaComprometido = false, ?int $ejercicio = null): array
     {
-        $lineas = $this->lineas([$unidadClave], $excluirRequisicion)->keyBy('clave');
+        $lineas = $this->lineas([$unidadClave], $excluirRequisicion, $ejercicio)->keyBy('clave');
 
         $partidas = [];
         $suficiente = $requerido !== [];
@@ -186,10 +229,10 @@ class PresupuestoService
     }
 
     /** Suma neta de modificaciones autorizadas por línea (destino suma, origen resta). */
-    private function modificadoPorClave(): array
+    private function modificadoPorClave(int $ejercicio): array
     {
         $neto = [];
-        foreach (ModificacionPresupuestal::where('estado', 'autorizada')->get() as $m) {
+        foreach (ModificacionPresupuestal::where('estado', 'autorizada')->where('año', $ejercicio)->get() as $m) {
             if ($origen = $m->claveLinea('origen')) {
                 $neto[$origen] = ($neto[$origen] ?? 0) - $m->importe;
             }
@@ -209,7 +252,7 @@ class PresupuestoService
      *
      * @return array{0: array<string, float>, 1: array<string, float>, 2: array<string, float>, 3: array<string, float>, 4: array<string, float>}
      */
-    private function ejercidoPorClave(?int $excluirRequisicion): array
+    private function ejercidoPorClave(?int $excluirRequisicion, int $ejercicio): array
     {
         $conPago = Schema::hasColumn('ordenes_compra', 'pago_fecha');
         // Una orden de compra cancelada ya no devenga y una CLC cancelada ya no cuenta como ejercida ni pagada:
@@ -222,6 +265,7 @@ class PresupuestoService
             ->join('tb_egreso_requisicion as r', 'r.id_tb_egreso_requisicion', '=', 'd.id_tb_egreso_requisicion')
             ->join('cat_egreso_unidad_administrativa as u', 'u.id_cat_egreso_unidad_administrativa', '=', 'r.id_cat_egreso_unidad_administrativa')
             ->leftJoin('ordenes_compra as oc', 'oc.id_tb_egreso_requisicion', '=', 'r.id_tb_egreso_requisicion')
+            ->where('r.año', $ejercicio)
             ->whereNotIn('r.id_cat_egreso_requisicion_estado', [4, EgresoRequisicion::CANCELADA]) // rechazada o cancelada no compromete presupuesto
             ->when($excluirRequisicion, fn ($q) => $q->where('r.id_tb_egreso_requisicion', '!=', $excluirRequisicion))
             ->selectRaw('u.clave, d.fuente, d.proyecto, d.partida, r.suficiencia,

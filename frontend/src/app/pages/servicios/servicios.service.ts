@@ -20,8 +20,8 @@ export const NOMBRE_TIPO: Record<TipoTramite, { lista: string; uno: string; nuev
 };
 
 export type EstadoTramite = 'captura' | 'por_validar' | 'rechazado' | 'validado' | 'cancelado';
-/** Para mostrar y filtrar: falta_generar = por validar, ya con suficiencia (falta generar requisición, OC y CLC). */
-export type EstadoClaveTramite = EstadoTramite | 'falta_generar';
+/** Para mostrar y filtrar: facturas_validadas = por validar, con todas sus facturas ya validadas; falta_generar = por validar, ya con suficiencia (falta generar requisición, OC y CLC). */
+export type EstadoClaveTramite = EstadoTramite | 'facturas_validadas' | 'falta_generar';
 
 export interface FilaTramite {
   id: number;
@@ -283,6 +283,7 @@ export function claseEstadoTramite(estado: EstadoClaveTramite): string {
     {
       captura: 'bg-light-secondary text-secondary',
       por_validar: 'bg-light-warning text-warning',
+      facturas_validadas: 'bg-light-primary text-primary',
       falta_generar: 'bg-light-info text-info',
       rechazado: 'bg-light-danger text-danger',
       validado: 'bg-light-success text-success',

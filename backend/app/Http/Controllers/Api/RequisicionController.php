@@ -78,9 +78,7 @@ class RequisicionController extends Controller
         }
 
         $this->filtrar($query, $request);
-        if ($filtro = $request->input('año')) {
-            $query->where('año', $filtro);
-        }
+        $query->where('año', $request->input('año') ?: EjercicioFiscal::seleccionado());
         if ($filtro = $request->input('unidad')) {
             $query->whereHas('catEgresoUnidadAdministrativa', fn ($q) => $q->where(fn ($w) => $w->where('clave', 'like', "%{$filtro}%")->orWhere('nombre', 'like', "%{$filtro}%")));
         }
@@ -97,7 +95,8 @@ class RequisicionController extends Controller
     {
         $query = EgresoRequisicion::with(['catEgresoRequisicionEstado', 'catEgresoUnidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre',
             'ordenCompra:id,id_tb_egreso_requisicion,folio_completo,cancelada_at,clc_folio_completo,clc_estado,clc_cancelada_at,xml_uuid'])
-            ->whereIn('id_cat_egreso_requisicion_estado', self::ESTADOS_RECURSOS_MATERIALES);
+            ->whereIn('id_cat_egreso_requisicion_estado', self::ESTADOS_RECURSOS_MATERIALES)
+            ->where('año', EjercicioFiscal::seleccionado());
 
         $this->filtrar($query, $request);
 
@@ -323,7 +322,7 @@ class RequisicionController extends Controller
                 'generarOrden' => ! $sf && $estado === EgresoRequisicion::COMPROMETIDA && ! $oc && $user->can('ordenes-compra-create'),
                 'imprimirOrden' => $compra && ! $compra->cancelada_at,
                 'cambiarProveedor' => $compra && ! $compra->tramite_servicio_id && ! $compra->cancelada_at && ! $compra->xml_uuid && $user->can('ordenes-compra-create'),
-                'cambiarFechaOrden' => $compra && ! $compra->cancelada_at && $user->can('ordenes-compra-fecha'),
+                'cambiarFechaOrden' => $compra && ! $compra->cancelada_at && ($user->can('ordenes-compra-fecha') || $this->enlaceDeSuArea($requisicion)),
                 // Trámite de servicios: la orden ya trae sus facturas (en el trámite); no se sube XML aparte.
                 'cargarXml' => $compra && ! $compra->tramite_servicio_id && ! $compra->cancelada_at && ! $compra->xml_uuid && ($user->can('ordenes-compra-create') || $taller),
                 'descargarXml' => $oc && $oc->xml_path !== null,
@@ -993,11 +992,13 @@ class RequisicionController extends Controller
      */
     private function puedeCambiarFecha(EgresoRequisicion $requisicion): bool
     {
-        $user = auth()->user();
-        if ($user->can('requisiciones-fecha')) {
-            return true;
-        }
+        return auth()->user()->can('requisiciones-fecha') || $this->enlaceDeSuArea($requisicion);
+    }
 
+    /** El enlace (captura requisiciones) de la secretaría a la que pertenece la requisición. */
+    private function enlaceDeSuArea(EgresoRequisicion $requisicion): bool
+    {
+        $user = auth()->user();
         $idsVisibles = $this->unidadesVisibles($user);
 
         return $user->can('requisiciones-create')
@@ -1318,8 +1319,9 @@ class RequisicionController extends Controller
     public function gasto(Request $request): JsonResponse
     {
         [$filas, $unidadesDisponibles] = $this->lineasDelGasto($request);
-        $hoy = now(SaldosMensuales::ZONA);
-        $corrida = CorridaSaldo::with('usuario:id,name')->where('ejercicio', $hoy->year)->where('mes', $hoy->month)->first();
+        $ejercicio = EjercicioFiscal::seleccionado();
+        $mes = EjercicioFiscal::mesDe($ejercicio);
+        $corrida = CorridaSaldo::with('usuario:id,name')->where('ejercicio', $ejercicio)->where('mes', $mes)->first();
 
         // 20 partidas por página; los totales son de todas las que cumplen los filtros.
         $porPagina = 20;
@@ -1336,15 +1338,15 @@ class RequisicionController extends Controller
                 ->mapWithKeys(fn ($c) => [$c => $suma($c)]),
             'unidades' => $this->unidadesParaFront($unidadesDisponibles),
             'saldos' => [
-                'mes' => SaldosMensuales::MESES[$hoy->month],
-                'mesAnterior' => $hoy->month > 1 ? SaldosMensuales::MESES[$hoy->month - 1] : null,
+                'mes' => SaldosMensuales::MESES[$mes],
+                'mesAnterior' => $mes > 1 ? SaldosMensuales::MESES[$mes - 1] : null,
                 'corrida' => $corrida ? [
                     'fecha' => $corrida->created_at->toIso8601String(),
                     'origen' => $corrida->origen,
                     'usuario' => $corrida->usuario?->name,
                     'total' => (float) $corrida->total_corrido,
                 ] : null,
-                'puedeCorrer' => ! $corrida && $request->user()->can('presupuesto-correr-saldos'),
+                'puedeCorrer' => ! $corrida && $ejercicio === EjercicioFiscal::actual() && $request->user()->can('presupuesto-correr-saldos'),
             ],
         ]);
     }
@@ -1370,6 +1372,7 @@ class RequisicionController extends Controller
         $importes = DB::table('tb_egreso_requisicion_detalle as d')
             ->join('tb_egreso_requisicion as r', 'r.id_tb_egreso_requisicion', '=', 'd.id_tb_egreso_requisicion')
             ->whereIn('r.id_cat_egreso_unidad_administrativa', $idsUnidad)
+            ->where('r.año', EjercicioFiscal::seleccionado())
             ->whereRaw('TRIM(d.fuente) = ?', [$fuente])
             ->whereRaw('TRIM(d.proyecto) = ?', [$proyecto])
             ->whereRaw('TRIM(d.partida) = ?', [$partida])
@@ -1418,7 +1421,7 @@ class RequisicionController extends Controller
         $lado = fn ($q, string $l) => $q->where("{$l}_clave", $unidad)->where("{$l}_fuente", $fuente)
             ->where("{$l}_proyecto", $proyecto)->where("{$l}_partida", $partida);
 
-        $modificaciones = ModificacionPresupuestal::query()
+        $modificaciones = ModificacionPresupuestal::where('año', EjercicioFiscal::seleccionado())
             ->where(fn ($q) => $q->where(fn ($q) => $lado($q, 'origen'))->orWhere(fn ($q) => $lado($q, 'destino')))
             ->orderByDesc('id')
             ->get()
@@ -1454,6 +1457,7 @@ class RequisicionController extends Controller
             : null;
 
         $filtros = array_filter([
+            'Ejercicio '.EjercicioFiscal::seleccionado(),
             $unidad ? "Unidad: {$unidad}" : 'Todas las unidades visibles',
             $request->boolean('con_movimiento') ? 'Solo partidas con movimiento' : null,
             $buscar !== '' ? "Búsqueda: {$buscar}" : null,
@@ -1487,11 +1491,10 @@ class RequisicionController extends Controller
             ? $unidadesDisponibles->where('id_cat_egreso_unidad_administrativa', (int) $unidadSeleccionada)->values()
             : $unidadesDisponibles;
 
-        $filas = app(PresupuestoService::class)->lineas($unidades->pluck('clave')->map(fn ($c) => trim((string) $c))->unique()->values()->all());
+        $filas = app(PresupuestoService::class)->lineas($unidades->pluck('clave')->map(fn ($c) => trim((string) $c))->unique()->values()->all(), null, $ejercicio = EjercicioFiscal::seleccionado());
 
         // Saldo corrido de meses anteriores y disponible del mes actual de cada línea.
-        $hoy = now(SaldosMensuales::ZONA);
-        $situacion = app(SaldosMensuales::class)->situacion($hoy->year, $hoy->month);
+        $situacion = app(SaldosMensuales::class)->situacion($ejercicio, EjercicioFiscal::mesDe($ejercicio));
         $filas = $filas->map(fn ($l) => [
             ...$l,
             'saldo_corrido' => $situacion[$l['clave']]['saldo_corrido'] ?? 0.0,

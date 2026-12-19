@@ -43,6 +43,9 @@ type Aviso = { tipo: 'success' | 'danger' | 'warning'; texto: string };
           </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+          @if (n.deducciones) {
+            <button type="button" class="btn btn-outline-success" [disabled]="ocupado()" (click)="descargarDeducciones(n.folio)" appAccion="Deducciones (Excel)" icono="file-excel"></button>
+          }
           @if (d.puede.editar && !editando()) {
             <button type="button" class="btn btn-outline-primary" (click)="editando.set(true)" appAccion="Editar datos" icono="edit"></button>
           }
@@ -568,6 +571,17 @@ export class NominaDetalleComponent {
 
   descargarArchivo(nombre: string): void {
     this.servicio.archivo(this.id).subscribe((b) => abrirBlob(b, nombre, true));
+  }
+
+  descargarDeducciones(folio: string): void {
+    this.ocupado.set(true);
+    this.servicio
+      .deducciones(this.id)
+      .pipe(finalize(() => this.ocupado.set(false)))
+      .subscribe({
+        next: (b) => abrirBlob(b, `deducciones_${folio}.xlsx`, true),
+        error: () => this.aviso.set({ tipo: 'danger', texto: 'No se pudo generar el Excel de deducciones.' })
+      });
   }
 
   imprimirClc(orden: number, clc: string): void {

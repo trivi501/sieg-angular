@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
 import { environment } from 'src/environments/environment';
+import { ejercicioGuardado } from '../ejercicio.service';
 import { AuthService } from './auth.service';
 
 /** Consultas en segundo plano (notificaciones): no cuentan como actividad del usuario para el cierre por inactividad. */
@@ -17,10 +18,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const token = auth.token;
+  const ejercicio = ejercicioGuardado();
   const peticion = req.clone({
     setHeaders: {
       Accept: 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(ejercicio ? { 'X-Ejercicio': String(ejercicio) } : {}),
       ...(req.context.get(SEGUNDO_PLANO) ? { 'X-Segundo-Plano': '1' } : {})
     }
   });

@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { CanDirective } from 'src/app/core/auth/can.directive';
 import { AuthService } from 'src/app/core/auth/auth.service';
@@ -26,11 +26,32 @@ export class UsuariosListaComponent {
   mensaje = signal<{ tipo: 'success' | 'danger'; texto: string } | null>(null);
 
   constructor() {
+    const texto = inject(Router).getCurrentNavigation()?.extras.state?.['mensaje'];
+    if (texto) {
+      this.mensaje.set({ tipo: 'success', texto });
+    }
     this.cargar(1);
   }
 
   cargar(page: number): void {
     this.admin.usuarios(page, this.busqueda).subscribe((p) => this.pagina.set(p));
+  }
+
+  async restablecer(usuario: UsuarioFila): Promise<void> {
+    const acepta = await this.dialogo.confirmar(
+      `La contraseña de ${usuario.name} regresará a la genérica y se cerrarán sus sesiones. Al entrar tendrá que cambiarla.`,
+      { titulo: 'Restablecer contraseña', aceptar: 'Restablecer' }
+    );
+    if (!acepta) {
+      return;
+    }
+    this.admin.restablecerContrasena(usuario.id).subscribe({
+      next: (r) => {
+        this.mensaje.set({ tipo: 'success', texto: r.message });
+        this.cargar(this.pagina()?.current_page ?? 1);
+      },
+      error: (e: HttpErrorResponse) => this.mensaje.set({ tipo: 'danger', texto: erroresDe(e).mensaje })
+    });
   }
 
   async eliminar(usuario: UsuarioFila): Promise<void> {

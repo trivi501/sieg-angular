@@ -13,6 +13,18 @@
   font-weight: 600;
 }
 
+// Selector de ejercicio fiscal
+.boton-ejercicio {
+  width: auto !important;
+  gap: 6px;
+  padding: 0 10px;
+
+  &.otro {
+    background: #fff3cd !important;
+    color: #664d03 !important;
+  }
+}
+
 // Selector de tema
 .selector-tema {
   width: 320px;

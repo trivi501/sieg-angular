@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\EgresoUnidadAdministrativa;
+use App\Models\EjercicioFiscal;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoEgreso;
 use App\Models\TramiteServicio;
@@ -36,20 +37,24 @@ class TramiteServicioController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = TramiteServicio::where('tipo', $this->tipo())
+        $query = TramiteServicio::where('tipo', $this->tipo())->where('año', EjercicioFiscal::seleccionado())
             ->with('unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'requisicion:id_tb_egreso_requisicion,folio_completo')
-            ->withCount('facturas')->withSum('facturas', 'total')->withSum('facturas', 'isr')
+            ->withCount(['facturas', 'facturas as facturas_validadas_count' => fn ($f) => $f->where('revision', 'validada')])->withSum('facturas', 'total')->withSum('facturas', 'isr')
             // Combustible: vales con datos faltantes (alerta en la lista).
             ->when($this->tipo() === 'combustible', fn ($q) => $q->withCount(['cargas as vales_incompletos' => fn ($c) => $c->incompletos()]));
 
         if (! $this->veTodos($user)) {
             $query->whereIn('id_cat_egreso_unidad_administrativa', EgresoUnidadAdministrativa::idsMismaClave($user->id_cat_egreso_unidad_administrativa) ?: [0]);
         }
-        // Por validar se divide en: pendiente de suficiencia y ya con suficiencia, falta generar (servicios y combustible).
+        // Por validar se divide en: pendiente de revisar, facturas validadas y ya con suficiencia, falta generar.
         if ($estado = $request->input('estado')) {
+            $sinSuficiencia = fn ($q) => $q->where('estado', 'por_validar')->where(fn ($w) => $w->whereNull('suficiencia')->orWhere('suficiencia', false));
+            $faltaRevisar = fn ($f) => $f->where(fn ($w) => $w->whereNull('revision')->orWhere('revision', '!=', 'validada'));
+            $porFactura = in_array($this->tipo(), ['servicio', 'fondo', 'viatico'], true);
             match ($estado) {
+                'facturas_validadas' => $sinSuficiencia($query)->whereHas('facturas')->whereDoesntHave('facturas', $faltaRevisar),
                 'falta_generar' => $query->where('estado', 'por_validar')->where('suficiencia', true),
-                'por_validar' => $query->where('estado', 'por_validar')->where(fn ($q) => $q->whereNull('suficiencia')->orWhere('suficiencia', false)),
+                'por_validar' => $sinSuficiencia($query)->when($porFactura, fn ($q) => $q->where(fn ($w) => $w->whereDoesntHave('facturas')->orWhereHas('facturas', $faltaRevisar))),
                 default => $query->where('estado', $estado),
             };
         }
@@ -485,7 +490,8 @@ class TramiteServicioController extends Controller
         }
 
         return response()->json(['message' => match ($validated['revision']) {
-            'validada' => "Factura {$nombre} validada.",
+            'validada' => "Factura {$nombre} validada.".($tramite->unsetRelation('facturas')->facturasValidadas()
+                ? ($tramite->esFondo() ? ' Ya están todas: falta validar el trámite para generar su CLC.' : ' Ya están todas: falta validar la suficiencia y generar.') : ''),
             'rechazada' => "Factura {$nombre} no validada: el área puede corregirla, sustituirla o cancelarla y volver a solicitar su revisión.",
             default => "Factura {$nombre} otra vez por revisar.",
         }]);
@@ -674,15 +680,18 @@ class TramiteServicioController extends Controller
 
     // ----------------------------------------------------------------
 
-    /** Estados para el filtro; en servicios y combustible, además "con suficiencia, falta generar". */
+    /** Estados para el filtro, con los pasos intermedios de la validación según el tipo. */
     private function estadosFiltro(): array
     {
         $estados = TramiteServicio::ESTADOS;
-        if (! in_array($this->tipo(), ['servicio', 'combustible'], true)) {
-            return $estados;
-        }
+        $intermedios = match ($this->tipo()) {
+            'servicio' => ['facturas_validadas' => 'Facturas validadas', 'falta_generar' => TramiteServicio::TEXTO_FALTA_GENERAR],
+            'fondo', 'viatico' => ['facturas_validadas' => TramiteServicio::TEXTO_FACTURAS_VALIDADAS_FONDO],
+            'combustible' => ['falta_generar' => TramiteServicio::TEXTO_FALTA_GENERAR],
+            default => [],
+        };
 
-        return array_slice($estados, 0, 2, true) + ['falta_generar' => TramiteServicio::TEXTO_FALTA_GENERAR] + array_slice($estados, 2, null, true);
+        return array_slice($estados, 0, 2, true) + $intermedios + array_slice($estados, 2, null, true);
     }
 
     /** servicio (rutas /servicios) o fondo (rutas /fondos). */
@@ -803,15 +812,7 @@ class TramiteServicioController extends Controller
         }
 
         return $tramite->tipo === 'servicio' && $tramite->estado === 'por_validar' && $this->puedeCapturar($user)
-            && $this->facturasValidadas($tramite);
-    }
-
-    /** Tiene facturas y quien valida ya validó todas (ninguna por revisar ni no validada). */
-    private function facturasValidadas(TramiteServicio $tramite): bool
-    {
-        $revisiones = $tramite->relationLoaded('facturas') ? $tramite->facturas->pluck('revision') : $tramite->facturas()->pluck('revision');
-
-        return $revisiones->isNotEmpty() && $revisiones->every(fn ($r) => $r === 'validada');
+            && $tramite->facturasValidadas();
     }
 
     private function exigirEditable(TramiteServicio $tramite): void

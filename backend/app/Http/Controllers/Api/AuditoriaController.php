@@ -71,6 +71,7 @@ class AuditoriaController extends Controller
         'App\Models\Secretaria' => ['Secretarías', ['nombre' => 'Nombre', 'prefijo' => 'Prefijo']],
         User::class => ['Usuarios y accesos', [
             'name' => 'Nombre', 'email' => 'Correo', 'secretaria_id' => 'Secretaría (anterior)', 'id_cat_egreso_unidad_administrativa' => 'Secretaría o dirección', 'password' => 'Contraseña',
+            'debe_cambiar_password' => 'Debe cambiar la contraseña',
             'roles' => 'Roles', 'email_verified_at' => 'Correo verificado',
         ]],
         Role::class => ['Roles', ['name' => 'Nombre', 'permisos' => 'Permisos']],

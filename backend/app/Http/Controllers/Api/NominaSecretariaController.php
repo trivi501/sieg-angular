@@ -9,6 +9,7 @@ use App\Models\EgresoUnidadAdministrativa;
 use App\Models\Nomina;
 use App\Models\NominaConceptoPartida;
 use App\Models\NominaDepartamento;
+use App\Services\ExcelDeducciones;
 use App\Services\NominaContpaqi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,6 +79,18 @@ class NominaSecretariaController extends Controller
 
         return response()->json([...$armado, 'errores' => $errores, 'fuentes' => $this->fuentes(),
             'total' => round(collect($armado['renglones'])->sum('importe'), 2)]);
+    }
+
+    /** Excel de deducciones de la lista de raya, sin tener que generar el trámite. */
+    public function deducciones(Request $request, ExcelDeducciones $excel)
+    {
+        $archivo = $this->archivo($request);
+        $leido = NominaContpaqi::leerNomina($archivo->getRealPath());
+        if (! $leido['hojas']) {
+            throw ValidationException::withMessages(['archivo' => 'El archivo no parece una lista de raya de CONTPAQi.']);
+        }
+
+        return $excel->descargar($leido['hojas'], $leido['hojas'][0]['periodo'] ?? $archivo->getClientOriginalName(), 'deducciones_nomina.xlsx');
     }
 
     /** Genera el trámite de nómina (en captura) con los renglones por secretaría; Recursos Humanos lo envía a validar. */

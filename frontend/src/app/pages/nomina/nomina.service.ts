@@ -84,6 +84,8 @@ export interface DetalleNomina {
     a_favor_de: string;
     referencia: string | null;
     archivo: string | null;
+    /** Se importó de la lista de raya de CONTPAQi: se puede sacar el Excel de deducciones. */
+    deducciones: boolean;
     estado: EstadoNomina;
     estado_texto: string;
     observaciones: string | null;
@@ -180,6 +182,10 @@ export class NominaService {
 
   archivo(id: number) {
     return this.http.get(`${this.api}/${id}/archivo`, { responseType: 'blob' });
+  }
+
+  deducciones(id: number) {
+    return this.http.get(`${this.api}/${id}/deducciones`, { responseType: 'blob' });
   }
 }
 

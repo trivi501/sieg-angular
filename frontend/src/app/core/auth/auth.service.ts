@@ -13,6 +13,8 @@ export interface Usuario {
   unidad: string | null;
   roles: string[];
   permissions: string[];
+  /** Entró con la contraseña genérica: antes de usar el sistema debe cambiarla. */
+  debe_cambiar_password?: boolean;
   /** Minutos sin actividad tras los que se cierra la sesión. */
   inactividad_minutos?: number;
 }
@@ -50,6 +52,13 @@ export class AuthService {
         this.user.set(user);
       }),
       map(({ user }) => user)
+    );
+  }
+
+  cambiarContrasena(datos: { current_password: string; password: string; password_confirmation: string }): Observable<Usuario> {
+    return this.http.put<{ user: Usuario }>(`${environment.apiUrl}/cambiar-password`, datos).pipe(
+      map(({ user }) => user),
+      tap((user) => this.user.set(user))
     );
   }
 

@@ -19,6 +19,7 @@ import {
   ImportOutline,
   ExportOutline,
   InboxOutline,
+  KeyOutline,
   PrinterOutline,
   SafetyCertificateOutline,
   ShopOutline,
@@ -84,7 +85,8 @@ export const ICONOS_ACCION = [
   RollbackOutline,
   SendOutline,
   CheckCircleOutline,
-  ToolOutline
+  ToolOutline,
+  KeyOutline
 ];
 
 /**

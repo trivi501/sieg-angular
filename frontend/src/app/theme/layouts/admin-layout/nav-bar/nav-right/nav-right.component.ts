@@ -8,6 +8,7 @@ import { SharedModule } from 'src/app/theme/shared/shared.module';
 import { AuthService } from 'src/app/core/auth/auth.service';
 import { Notificacion, TicketsService } from 'src/app/pages/tickets/tickets.service';
 import { TemaService } from 'src/app/core/tema.service';
+import { EjercicioService } from 'src/app/core/ejercicio.service';
 
 // icon
 import { IconService } from '@ant-design/icons-angular';
@@ -15,10 +16,12 @@ import {
   BankOutline,
   BellOutline,
   BgColorsOutline,
+  CalendarOutline,
   CheckOutline,
   EyeOutline,
   FontSizeOutline,
   LayoutOutline,
+  LockOutline,
   LogoutOutline,
   MoonOutline,
   UserOutline
@@ -39,6 +42,7 @@ export class NavRightComponent {
   private router = inject(Router);
   protected auth = inject(AuthService);
   protected tema = inject(TemaService);
+  protected ejercicio = inject(EjercicioService);
 
   // public props
   styleSelectorToggle = input<boolean>();
@@ -51,8 +55,9 @@ export class NavRightComponent {
   // constructor
   constructor() {
     this.iconService.addIcon(
-      ...[LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, LayoutOutline, CheckOutline]
+      ...[LockOutline, LogoutOutline, UserOutline, BellOutline, BgColorsOutline, BankOutline, MoonOutline, EyeOutline, FontSizeOutline, LayoutOutline, CheckOutline, CalendarOutline]
     );
+    this.ejercicio.cargar();
 
     if (this.auth.can(this.PERMISOS_AVISOS)) {
       this.consultar();

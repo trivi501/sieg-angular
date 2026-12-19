@@ -5,7 +5,7 @@ import { RouterModule, Routes } from '@angular/router';
 // Project import
 import { AdminLayout } from './theme/layouts/admin-layout/admin-layout.component';
 import { GuestLayoutComponent } from './theme/layouts/guest-layout/guest-layout.component';
-import { authGuard, guestGuard, permissionGuard } from './core/auth/auth.guards';
+import { authGuard, guestGuard, permissionGuard, sesionGuard } from './core/auth/auth.guards';
 
 const routes: Routes = [
   {
@@ -366,6 +366,11 @@ const routes: Routes = [
         path: 'login',
         canActivate: [guestGuard],
         loadComponent: () => import('./demo/pages/authentication/auth-login/auth-login.component').then((c) => c.AuthLoginComponent)
+      },
+      {
+        path: 'cambiar-contrasena',
+        canActivate: [sesionGuard],
+        loadComponent: () => import('./pages/cuenta/cambiar-contrasena.component').then((c) => c.CambiarContrasenaComponent)
       }
     ]
   },

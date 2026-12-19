@@ -49,7 +49,7 @@ class PanelController extends Controller
     private function resumen(User $user, PresupuestoService $presupuesto): array
     {
         $claves = PresupuestoService::clavesUnidadVisibles($user);
-        $lineas = $presupuesto->lineas($claves);
+        $lineas = $presupuesto->lineas($claves, null, \App\Models\EjercicioFiscal::seleccionado());
 
         $totales = collect(['asignado', 'modificado', 'vigente', 'en_tramite', 'comprometido', 'devengado', 'ejercido', 'pagado', 'disponible'])
             ->mapWithKeys(fn ($campo) => [$campo => round($lineas->sum($campo), 2)]);

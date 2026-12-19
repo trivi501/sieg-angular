@@ -10,6 +10,7 @@ use App\Models\NominaConceptoPartida;
 use App\Models\NominaRenglon;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoEgreso;
+use App\Services\ExcelDeducciones;
 use App\Services\ExcelNomina;
 use App\Services\ExcelTabla;
 use App\Services\GeneradorNomina;
@@ -38,7 +39,7 @@ class NominaController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Nomina::query()->withCount('renglones')->withSum('renglones', 'importe');
+        $query = Nomina::where('año', \App\Models\EjercicioFiscal::seleccionado())->withCount('renglones')->withSum('renglones', 'importe');
         if ($tipo = $request->input('tipo')) {
             $query->where('tipo', $tipo);
         }
@@ -137,6 +138,8 @@ class NominaController extends Controller
                 'a_favor_de' => $nomina->aFavorDe(),
                 'referencia' => $nomina->referencia,
                 'archivo' => $nomina->archivo_nombre,
+                // La lista de raya de CONTPAQi trae las deducciones; la plantilla, no.
+                'deducciones' => str_contains((string) $nomina->archivo_path, '/contpaqi_'),
                 'estado' => $nomina->estado,
                 'estado_texto' => Nomina::ESTADOS[$nomina->estado] ?? $nomina->estado,
                 'observaciones' => $nomina->observaciones,
@@ -310,6 +313,18 @@ class NominaController extends Controller
         abort_unless($nomina->archivo_path && Storage::disk('local')->exists($nomina->archivo_path), 404);
 
         return Storage::disk('local')->download($nomina->archivo_path, $nomina->archivo_nombre ?? "{$nomina->folio_completo}.xlsx");
+    }
+
+    /** Excel de deducciones de la lista de raya importada: por concepto, por secretaría y por empleado. */
+    public function deducciones(Nomina $nomina, ExcelDeducciones $excel)
+    {
+        abort_unless($nomina->archivo_path && Storage::disk('local')->exists($nomina->archivo_path), 404, 'Esta nómina no tiene archivo importado.');
+        $leido = NominaContpaqi::leerNomina(Storage::disk('local')->path($nomina->archivo_path));
+        if (! $leido['hojas']) {
+            return $this->error('El archivo importado no es la lista de raya de CONTPAQi: no trae deducciones.');
+        }
+
+        return $excel->descargar($leido['hojas'], "{$nomina->nombreTipo()} {$nomina->folio_completo} · {$nomina->periodo}", "deducciones_{$nomina->folio_completo}.xlsx");
     }
 
     /** Agrega un concepto a mano (finiquitos y laudos, o un ajuste a la nómina importada). */

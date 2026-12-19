@@ -21,6 +21,7 @@ class PresupuestoEgreso extends Model
 
     protected $fillable = [
         'id_presupuesto',
+        'ejercicio',
         'CLAVE',
         'UNIDAD_ADMINISTRATIVA',
         'CLAVE3',
@@ -46,9 +47,15 @@ class PresupuestoEgreso extends Model
         'DIC',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(fn (self $linea) => $linea->ejercicio ??= EjercicioFiscal::actual());
+    }
+
     protected function casts(): array
     {
         return [
+            'ejercicio' => 'integer',
             'IMPORTE_TOTAL' => 'float',
             'ENERO' => 'float',
             'FEBRERO' => 'float',

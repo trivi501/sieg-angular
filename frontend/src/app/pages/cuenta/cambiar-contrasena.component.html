@@ -1,0 +1,60 @@
+<div class="login">
+  <main class="login-cuerpo">
+    <div class="login-caja">
+      <img src="assets/images/logo-guadalupe.png" alt="Ayuntamiento de Guadalupe 2024-2027" class="login-logo" />
+
+      <h1 class="login-titulo">Cambiar contraseña</h1>
+      <p class="login-subtitulo">{{ auth.user()?.email }}</p>
+
+      @if (error()) {
+        <div class="alert alert-danger py-2" role="alert">{{ error() }}</div>
+      } @else if (obligatorio) {
+        <div class="alert alert-warning py-2" role="status">Entraste con la contraseña genérica. Elige una tuya para continuar.</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
+        @for (c of campos; track c.id) {
+          <div class="mb-3">
+            <label class="form-label" [for]="c.id">{{ c.etiqueta }}</label>
+            <div class="login-campo" [class.invalido]="errorDe(c.id)">
+              <i antIcon type="lock" theme="outline"></i>
+              <input
+                [type]="ver() ? 'text' : 'password'"
+                class="form-control"
+                [id]="c.id"
+                [formControlName]="c.id"
+                [attr.autocomplete]="c.autocompletar"
+                [class.is-invalid]="errorDe(c.id)"
+              />
+              <button
+                type="button"
+                class="login-ver"
+                (click)="ver.set(!ver())"
+                [attr.aria-label]="ver() ? 'Ocultar contraseñas' : 'Mostrar contraseñas'"
+                [attr.title]="ver() ? 'Ocultar contraseñas' : 'Mostrar contraseñas'"
+              >
+                <i antIcon [type]="ver() ? 'eye-invisible' : 'eye'" theme="outline"></i>
+              </button>
+            </div>
+            @if (errorDe(c.id); as texto) {
+              <div class="login-error">{{ texto }}</div>
+            }
+          </div>
+        }
+        <p class="text-muted small">Mínimo 10 caracteres, con mayúsculas, minúsculas y números.</p>
+
+        <button type="submit" class="btn btn-primary login-boton" [disabled]="enviando()">
+          {{ enviando() ? 'Guardando…' : 'Guardar contraseña' }}
+        </button>
+      </form>
+
+      <p class="login-ayuda">
+        @if (obligatorio) {
+          <button type="button" class="btn btn-link btn-sm" (click)="auth.logout()">Cerrar sesión</button>
+        } @else {
+          <a routerLink="/inicio">Volver sin cambiarla</a>
+        }
+      </p>
+    </div>
+  </main>
+</div>
