@@ -1,12 +1,16 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IconDirective, IconService } from '@ant-design/icons-angular';
-import { EyeInvisibleOutline, EyeOutline, LockOutline } from '@ant-design/icons-angular/icons';
+import { CheckCircleOutline, CloseCircleOutline, EyeInvisibleOutline, EyeOutline, LockOutline } from '@ant-design/icons-angular/icons';
 
 import { erroresDe } from 'src/app/core/api';
 import { AuthService } from 'src/app/core/auth/auth.service';
+
+/** Palabras y secuencias que se adivinan fácil, aunque la contraseña cumpla los requisitos. */
+const FACILES = ['guadalupe', 'zacatecas', 'sieg', 'admin', 'password', 'contrase', 'qwerty', '1234', '4321', '0000', '1111'];
 
 /** Cambio de la propia contraseña; obligatorio al entrar con la genérica (Usuarios → Restablecer contraseña). */
 @Component({
@@ -32,13 +36,48 @@ export class CambiarContrasenaComponent {
     password_confirmation: ['', Validators.required]
   });
 
+  private nueva = toSignal(this.form.controls.password.valueChanges, { initialValue: '' });
+
+  /** Lo que exige el servidor (UserController::reglaContrasena). */
+  requisitos = computed(() => {
+    const c = this.nueva();
+    return [
+      { texto: 'Al menos 10 caracteres', cumple: c.length >= 10 },
+      { texto: 'Una mayúscula', cumple: /\p{Lu}/u.test(c) },
+      { texto: 'Una minúscula', cumple: /\p{Ll}/u.test(c) },
+      { texto: 'Un número', cumple: /\p{N}/u.test(c) }
+    ];
+  });
+
+  /** Qué tan segura es la nueva contraseña; null mientras no se escribe. */
+  seguridad = computed(() => {
+    const c = this.nueva();
+    if (!c) {
+      return null;
+    }
+    if (this.requisitos().some((r) => !r.cumple)) {
+      return { color: 'danger', avance: 33, texto: 'No es segura: le faltan requisitos.' };
+    }
+    const minusculas = c.toLowerCase();
+    const propias = [this.auth.user()?.email.split('@')[0] ?? '', ...(this.auth.user()?.name ?? '').split(/\s+/)]
+      .map((p) => p.toLowerCase())
+      .filter((p) => p.length >= 4);
+    if ([...FACILES, ...propias].some((p) => minusculas.includes(p))) {
+      return { color: 'warning', avance: 50, texto: 'Fácil de adivinar: evita tu nombre, tu correo y palabras o números comunes.' };
+    }
+    if (c.length >= 14 || (c.length >= 12 && /[^\p{L}\p{N}]/u.test(c))) {
+      return { color: 'success', avance: 100, texto: 'Contraseña segura.' };
+    }
+    return { color: 'warning', avance: 66, texto: 'Aceptable: más larga o con un símbolo (# $ % !) será segura.' };
+  });
+
   ver = signal(false);
   enviando = signal(false);
   error = signal('');
   errores = signal<Record<string, string>>({});
 
   constructor() {
-    inject(IconService).addIcon(EyeInvisibleOutline, EyeOutline, LockOutline);
+    inject(IconService).addIcon(CheckCircleOutline, CloseCircleOutline, EyeInvisibleOutline, EyeOutline, LockOutline);
   }
 
   /** Error del campo: el del servidor o, si está vacío, que es obligatorio. */

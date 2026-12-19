@@ -39,9 +39,25 @@
             @if (errorDe(c.id); as texto) {
               <div class="login-error">{{ texto }}</div>
             }
+            @if (c.id === 'password') {
+              <div aria-live="polite">
+                @if (seguridad(); as s) {
+                  <div class="progress mt-2" style="height: 6px">
+                    <div class="progress-bar bg-{{ s.color }}" [style.width.%]="s.avance"></div>
+                  </div>
+                  <small class="d-block mt-1 fw-semibold">{{ s.texto }}</small>
+                }
+              </div>
+              <ul class="list-unstyled small mt-2 mb-0">
+                @for (r of requisitos(); track r.texto) {
+                  <li [class.text-success]="r.cumple" [class.text-muted]="!r.cumple">
+                    <i antIcon [type]="r.cumple ? 'check-circle' : 'close-circle'" theme="outline"></i> {{ r.texto }}
+                  </li>
+                }
+              </ul>
+            }
           </div>
         }
-        <p class="text-muted small">Mínimo 10 caracteres, con mayúsculas, minúsculas y números.</p>
 
         <button type="submit" class="btn btn-primary login-boton" [disabled]="enviando()">
           {{ enviando() ? 'Guardando…' : 'Guardar contraseña' }}
