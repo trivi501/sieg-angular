@@ -766,8 +766,8 @@ class RequisicionController extends Controller
         }
 
         // El folio se numera por el año en curso: si ese ejercicio está cerrado no se admiten requisiciones.
-        if (EjercicioFiscal::estaCerrado((int) date('Y'))) {
-            throw ValidationException::withMessages(['fecha_tramite' => 'El ejercicio fiscal '.date('Y').' está cerrado; ya no admite requisiciones nuevas.']);
+        if (EjercicioFiscal::estaCerrado(EjercicioFiscal::actual())) {
+            throw ValidationException::withMessages(['fecha_tramite' => 'El ejercicio fiscal '.EjercicioFiscal::actual().' está cerrado; ya no admite requisiciones nuevas.']);
         }
 
         $unidad = EgresoUnidadAdministrativa::find($validated['id_cat_egreso_unidad_administrativa']);
@@ -788,7 +788,7 @@ class RequisicionController extends Controller
 
         $requisicion = DB::transaction(function () use ($user, $validated, $prefijo, $filasCalculadas, $totales, $extemporanea, $mantenimiento) {
             // Folio e id dentro de la transacción y con bloqueo para que dos capturas simultáneas no se repitan.
-            $nuevoFolio = (EgresoRequisicion::where('año', date('Y'))->lockForUpdate()->max('folio') ?? 0) + 1;
+            $nuevoFolio = (EgresoRequisicion::where('año', EjercicioFiscal::actual())->lockForUpdate()->max('folio') ?? 0) + 1;
             $newId = (EgresoRequisicion::lockForUpdate()->max('id_tb_egreso_requisicion') ?? 0) + 1;
 
             $requisicion = EgresoRequisicion::create([
@@ -804,7 +804,7 @@ class RequisicionController extends Controller
                 'id_tb_egreso_presupuesto_detalle' => null,
                 'id_tb_egreso_proveedor' => null,
                 'folio' => $nuevoFolio,
-                'año' => date('Y'),
+                'año' => EjercicioFiscal::actual(),
                 'folio_completo' => $prefijo.'-'.str_pad($nuevoFolio, 4, '0', STR_PAD_LEFT),
                 'solicitado' => $validated['fecha_tramite'],
                 'observaciones' => $validated['concepto'] ?? null,
@@ -1081,7 +1081,7 @@ class RequisicionController extends Controller
     {
         abort_unless($this->puedeCambiarFecha($requisicion), 403, 'No puedes cambiar la fecha de esta requisición.');
 
-        $año = (int) ($requisicion->año ?: date('Y'));
+        $año = (int) ($requisicion->año ?: EjercicioFiscal::actual());
         $validated = $request->validate([
             'fecha' => ['required', 'date', 'before_or_equal:today', function ($attr, $valor, $fallo) use ($año) {
                 if ((int) date('Y', strtotime($valor)) !== $año) {

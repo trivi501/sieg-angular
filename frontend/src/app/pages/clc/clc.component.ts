@@ -1,5 +1,5 @@
 import { Component, TemplateRef, computed, inject, signal, viewChild } from '@angular/core';
-import { DatePipe, KeyValuePipe } from '@angular/common';
+import { DatePipe, KeyValuePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,7 +9,7 @@ import { AuthService } from 'src/app/core/auth/auth.service';
 import { erroresDe } from 'src/app/core/api';
 import { money } from 'src/app/core/formato';
 import { abrirBlob } from '../requisiciones/requisiciones.service';
-import { BANDEJAS, Clc, ClcService, Grupo, TramiteClc, claseEstadoClc } from './clc.service';
+import { BANDEJAS, Bandeja, Clc, ClcService, Grupo, TramiteClc, avanceClc, claseEstadoClc } from './clc.service';
 import { CuentaTesoreria, TesoreriaService } from '../tesoreria/tesoreria.service';
 import { AccionComponent } from 'src/app/shared/accion.component';
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
@@ -20,20 +20,9 @@ import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directiv
  */
 @Component({
   selector: 'app-clc',
-  imports: [SelectBusquedaDirective, AccionComponent, FormsModule, RouterLink, DatePipe, KeyValuePipe],
+  imports: [SelectBusquedaDirective, AccionComponent, FormsModule, RouterLink, DatePipe, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './clc.component.html',
-  styles: `
-    td,
-    th {
-      font-size: 12.5px;
-    }
-    .concepto {
-      max-width: 240px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  `
+  styleUrl: './clc.component.scss'
 })
 export class ClcComponent {
   private servicio = inject(ClcService);
@@ -45,6 +34,7 @@ export class ClcComponent {
 
   readonly money = money;
   readonly claseEstado = claseEstadoClc;
+  readonly avance = avanceClc;
   /** keyvalue sin reordenar: estados y formas de pago en el orden del trámite. */
   readonly sinOrden = () => 0;
   readonly hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
@@ -126,9 +116,33 @@ export class ClcComponent {
     (this.datos()?.clcs ?? []).filter((c) => c.seguimiento && (!this.filtroEstado() || c.estado === this.filtroEstado()) && this.coincide(c))
   );
 
-  totalBandeja(clave: string): number {
-    const b = BANDEJAS.find((x) => x.clave === clave);
-    return b ? b.grupos.reduce((t, g) => t + this.clcsDe(g).length, 0) : 0;
+  /** Lo pendiente en la bandeja de un área: cuántas CLC y por cuánto. */
+  resumen(b: Bandeja): { clcs: number; importe: number } {
+    const clcs = b.grupos.flatMap((g) => this.clcsDe(g));
+    return { clcs: clcs.length, importe: this.suma(clcs) };
+  }
+
+  suma(clcs: Clc[]): number {
+    return clcs.reduce((t, c) => t + c.neto, 0);
+  }
+
+  /** Días desde la fecha de la CLC. */
+  dias(c: Clc): number {
+    return c.clc_fecha ? Math.max(0, Math.round((Date.parse(this.hoy) - Date.parse(c.clc_fecha)) / 86_400_000)) : 0;
+  }
+
+  antiguedad(c: Clc): string {
+    const dias = this.dias(c);
+    return !c.clc_fecha ? '' : dias === 0 ? 'Hoy' : dias === 1 ? 'Ayer' : `Hace ${dias} días`;
+  }
+
+  /** El estado solo se muestra si distingue unas CLC de otras o si alguna trae relación, devolución o alerta del SAT. */
+  muestraEstado(grupo: Grupo, clcs: Clc[]): boolean {
+    return grupo.estados.length > 1 || clcs.some((c) => c.relacion || c.devolucion || c.sat_efos || (c.sat_estado && c.sat_estado !== 'Vigente'));
+  }
+
+  conAcciones(grupo: Grupo): boolean {
+    return grupo.acciones.some((a) => this.puede(a));
   }
 
   // --- Selección ---
@@ -147,6 +161,13 @@ export class ClcComponent {
       const actuales = s[grupo.titulo] ?? [];
       return { ...s, [grupo.titulo]: valor ? [...actuales, id] : actuales.filter((x) => x !== id) };
     });
+  }
+
+  /** Clic en cualquier parte de la fila (menos en sus enlaces, botones y casilla): la marca o la desmarca. */
+  clicFila(evento: Event, grupo: Grupo, id: number): void {
+    if (!(evento.target as HTMLElement).closest('a, button, input')) {
+      this.alternar(grupo, id, !this.marcado(grupo, id));
+    }
   }
 
   alternarTodas(grupo: Grupo, valor: boolean): void {

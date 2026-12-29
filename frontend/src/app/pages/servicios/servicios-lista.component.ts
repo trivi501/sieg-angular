@@ -12,6 +12,7 @@ import { RequisicionesService, UnidadCaptura } from '../requisiciones/requisicio
 import { AccionComponent } from 'src/app/shared/accion.component';
 import { SelectBusquedaDirective } from 'src/app/shared/select-busqueda.directive';
 import { ListaTramites, NOMBRE_TIPO, RUTA_TIPO, ServiciosService, TipoTramite, claseEstadoTramite } from './servicios.service';
+import { claseEstadoClc } from '../clc/clc.service';
 import { CombustibleService } from '../combustible/combustible.service';
 
 /**
@@ -146,6 +147,10 @@ import { CombustibleService } from '../combustible/combustible.service';
                     @if (t.requisicion) {
                       <small class="d-block text-muted">{{ t.requisicion }}</small>
                     }
+                    @if (t.clc; as c) {
+                      <small class="d-block text-muted">{{ c.folio }}</small>
+                      <span class="badge {{ claseClc(c.estado ?? '') }}">CLC: {{ c.estado_texto }}</span>
+                    }
                   </td>
                 </tr>
               } @empty {
@@ -186,6 +191,7 @@ export class ServiciosListaComponent {
   readonly permisoCrear = this.combustible ? ['combustible-create', 'combustible-cargar'] : `${this.ruta}-create`;
   readonly money = money;
   readonly clase = claseEstadoTramite;
+  readonly claseClc = claseEstadoClc;
 
   datos = signal<ListaTramites | null>(null);
   estados = signal<[string, string][]>([]);

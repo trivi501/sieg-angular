@@ -178,6 +178,30 @@ export const BANDEJAS: Bandeja[] = [
   }
 ];
 
+/** Camino de la CLC según su tipo y en qué paso va. */
+export function avanceClc(c: Clc): { pasos: string[]; paso: number } {
+  const pasos = c.nomina
+    ? ['Egresos', 'Sindicatura', 'Egresos (firmada)', 'Pagada']
+    : ['Área', ...(c.directo ? [] : ['Recursos Materiales']), 'Control Presupuestal', 'Sindicatura', 'Control Presupuestal (firmada)', 'Egresos', 'Pagada'];
+  const actual: Record<string, string> = {
+    generada: 'Área',
+    enviada_rm: 'Recursos Materiales',
+    recibida_rm: 'Recursos Materiales',
+    devuelta: 'Recursos Materiales',
+    enviada_cp: 'Control Presupuestal',
+    recibida_cp: 'Control Presupuestal',
+    nomina_egresos: 'Egresos',
+    enviada_sindicatura: 'Sindicatura',
+    recibida_sindicatura: 'Sindicatura',
+    enviada_cp_firmada: 'Control Presupuestal (firmada)',
+    recibida_cp_firmada: 'Control Presupuestal (firmada)',
+    enviada_egresos: c.nomina ? 'Egresos (firmada)' : 'Egresos',
+    recibida_egresos: c.nomina ? 'Egresos (firmada)' : 'Egresos',
+    pagada: 'Pagada'
+  };
+  return { pasos, paso: pasos.indexOf(actual[c.estado] ?? '') + 1 };
+}
+
 /** Color del estado de la CLC. */
 export function claseEstadoClc(estado: string): string {
   if (estado === 'pagada') {

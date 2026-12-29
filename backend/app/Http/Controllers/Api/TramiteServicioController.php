@@ -38,7 +38,8 @@ class TramiteServicioController extends Controller
     {
         $user = $request->user();
         $query = TramiteServicio::where('tipo', $this->tipo())->where('año', EjercicioFiscal::seleccionado())
-            ->with('unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'requisicion:id_tb_egreso_requisicion,folio_completo')
+            ->with('unidadAdministrativa:id_cat_egreso_unidad_administrativa,clave,nombre', 'requisicion:id_tb_egreso_requisicion,folio_completo',
+                'ordenCompra:id,tramite_servicio_id,clc_folio_completo,clc_estado')
             ->withCount(['facturas', 'facturas as facturas_validadas_count' => fn ($f) => $f->where('revision', 'validada')])->withSum('facturas', 'total')->withSum('facturas', 'isr')
             // Combustible: vales con datos faltantes (alerta en la lista).
             ->when($this->tipo() === 'combustible', fn ($q) => $q->withCount(['cargas as vales_incompletos' => fn ($c) => $c->incompletos()]));
@@ -55,6 +56,9 @@ class TramiteServicioController extends Controller
                 'facturas_validadas' => $sinSuficiencia($query)->whereHas('facturas')->whereDoesntHave('facturas', $faltaRevisar),
                 'falta_generar' => $query->where('estado', 'por_validar')->where('suficiencia', true),
                 'por_validar' => $sinSuficiencia($query)->when($porFactura, fn ($q) => $q->where(fn ($w) => $w->whereDoesntHave('facturas')->orWhereHas('facturas', $faltaRevisar))),
+                // Ya validado: por dónde va su CLC.
+                'clc_en_tramite' => $query->where('estado', 'validado')->whereHas('ordenCompra', fn ($o) => $o->whereNotNull('clc_folio_completo')->whereNotIn('clc_estado', ['pagada', 'cancelada'])),
+                'clc_pagada' => $query->where('estado', 'validado')->whereHas('ordenCompra', fn ($o) => $o->whereNotNull('clc_folio_completo')->where('clc_estado', 'pagada')),
                 default => $query->where('estado', $estado),
             };
         }
@@ -81,6 +85,12 @@ class TramiteServicioController extends Controller
                 'estado_texto' => $t->estadoTexto(),
                 'requisicion_id' => $t->id_tb_egreso_requisicion,
                 'requisicion' => $t->requisicion?->folio_completo,
+                // Avance de la CLC entre las áreas, hasta que se paga.
+                'clc' => $t->ordenCompra?->clc_folio_completo ? [
+                    'folio' => $t->ordenCompra->clc_folio_completo,
+                    'estado' => $t->ordenCompra->clc_estado,
+                    'estado_texto' => \App\Services\TramiteClc::descripcion($t->ordenCompra->clc_estado),
+                ] : null,
                 'vales_incompletos' => $t->vales_incompletos ?? null,
             ])->toArray(),
             'estados' => $this->estadosFiltro(),
@@ -691,7 +701,8 @@ class TramiteServicioController extends Controller
             default => [],
         };
 
-        return array_slice($estados, 0, 2, true) + $intermedios + array_slice($estados, 2, null, true);
+        return array_slice($estados, 0, 2, true) + $intermedios + array_slice($estados, 2, 2, true)
+            + ['clc_en_tramite' => 'Validado, CLC en trámite', 'clc_pagada' => 'Validado, CLC pagada'] + array_slice($estados, 4, null, true);
     }
 
     /** servicio (rutas /servicios) o fondo (rutas /fondos). */

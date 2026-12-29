@@ -38,12 +38,14 @@ export interface FilaTramite {
   estado_texto: string;
   requisicion_id: number | null;
   requisicion: string | null;
+  /** CLC generada y por dónde va (Seguimiento CLC). */
+  clc: { folio: string; estado: string | null; estado_texto: string } | null;
   /** Combustible: vales con datos faltantes (alerta). */
   vales_incompletos?: number | null;
 }
 
 export interface ListaTramites extends Paginado<FilaTramite> {
-  estados: Partial<Record<EstadoClaveTramite, string>>;
+  estados: Partial<Record<EstadoClaveTramite | 'clc_en_tramite' | 'clc_pagada', string>>;
 }
 
 export interface ConceptoFactura {

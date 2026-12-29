@@ -1,0 +1,326 @@
+// Seguimiento CLC. Los colores salen de las variables del tema (scss/temas.scss).
+$suave: rgba(var(--bs-primary-rgb), 0.07);
+
+small {
+  display: block;
+  font-size: 12px;
+  color: var(--bs-secondary-color);
+}
+
+.ayuda {
+  margin-top: 6px;
+  font-size: 13px;
+
+  summary {
+    width: fit-content;
+    color: rgb(var(--bs-primary-rgb));
+    cursor: pointer;
+  }
+
+  dl {
+    margin: 8px 0 0;
+  }
+
+  dd {
+    margin-bottom: 6px;
+  }
+}
+
+// Ruta: las áreas en el orden del trámite
+.ruta {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr);
+  overflow-x: auto;
+  margin-bottom: 16px;
+  padding: 4px 4px 8px;
+}
+
+.estacion {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--bs-body-color);
+
+  // Tramo que une cada área con la siguiente
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 29px;
+    left: calc(50% + 26px);
+    width: calc(100% - 52px);
+    border-top: 2px solid var(--bs-border-color);
+  }
+
+  &:hover {
+    background: $suave;
+  }
+
+  &:focus-visible {
+    outline: 2px solid rgb(var(--bs-primary-rgb));
+  }
+
+  .cuenta {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 10px;
+    border: 2px solid rgb(var(--bs-primary-rgb));
+    border-radius: 20px;
+    font-size: 16px;
+    font-weight: 600;
+    color: rgb(var(--bs-primary-rgb));
+  }
+
+  .nombre {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .importe {
+    font-size: 12px;
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.vacia .cuenta {
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
+  }
+
+  &.activa {
+    background: $suave;
+
+    .cuenta {
+      border-color: rgb(var(--bs-primary-rgb));
+      background: rgb(var(--bs-primary-rgb));
+      color: var(--bs-body-bg);
+    }
+  }
+}
+
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+
+  .buscador {
+    flex: 1 1 260px;
+    max-width: 440px;
+  }
+}
+
+.grupo-vacio {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-bottom: 16px;
+  padding: 11px 16px;
+  border: 1px dashed var(--bs-border-color);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.grupo > .card-header {
+  padding: 12px 16px;
+}
+
+.total {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.filas {
+  td {
+    font-size: 13px;
+  }
+
+  &.marcable tbody tr {
+    cursor: pointer;
+  }
+
+  .form-check-input {
+    border-color: var(--bs-secondary-color);
+
+    &:checked {
+      border-color: rgb(var(--bs-primary-rgb));
+      background-color: rgb(var(--bs-primary-rgb));
+    }
+  }
+
+  .marcada > td {
+    background: $suave;
+  }
+}
+
+.c-marca {
+  width: 44px;
+}
+
+.c-clc,
+.c-fecha,
+.c-pago {
+  white-space: nowrap;
+}
+
+.c-pago {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+
+  small {
+    font-weight: 400;
+  }
+}
+
+.c-pdf {
+  width: 56px;
+}
+
+.vieja {
+  color: var(--bs-danger);
+  font-weight: 600;
+}
+
+.avance {
+  display: flex;
+  gap: 3px;
+  width: 108px;
+  margin-top: 6px;
+
+  i {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bs-border-color);
+  }
+
+  .hecho {
+    background: rgb(var(--bs-primary-rgb));
+  }
+}
+
+// Queda a la vista al final de la pantalla mientras se marcan filas de una lista larga
+.acciones {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--bs-border-color);
+  border-radius: 0 0 10px 10px;
+  background: var(--bs-body-bg);
+  font-size: 13px;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--bs-border-color);
+
+  label > span,
+  legend {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    color: var(--bs-secondary-color);
+  }
+
+  legend {
+    float: none;
+    width: auto;
+    font-weight: 600;
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 10px;
+  }
+}
+
+// Celular: cada CLC es un bloque, sin desplazamiento horizontal
+@media (max-width: 767.98px) {
+  .filas {
+    thead {
+      display: none;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    &.marcable tbody tr {
+      grid-template-columns: auto 1fr auto;
+    }
+
+    td {
+      padding: 0 !important;
+      border: 0;
+      white-space: normal;
+    }
+
+    td[colspan] {
+      grid-column: 1 / -1;
+    }
+
+    .c-marca {
+      grid-row: 1 / span 4;
+      width: 28px;
+    }
+
+    .c-pago {
+      grid-row: 1;
+      grid-column: -2;
+    }
+
+    .c-clc {
+      grid-row: 1;
+    }
+
+    .c-favor,
+    .c-estado {
+      grid-column: -3 / -1;
+    }
+
+    .c-pdf {
+      width: auto;
+      text-align: right;
+    }
+  }
+
+  .marcada {
+    background: $suave;
+  }
+
+  .barra .btn-group,
+  .acciones .btn {
+    width: 100%;
+  }
+
+  .acciones > div {
+    width: 100%;
+  }
+}

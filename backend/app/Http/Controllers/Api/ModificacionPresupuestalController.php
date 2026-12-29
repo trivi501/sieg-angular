@@ -123,7 +123,7 @@ class ModificacionPresupuestalController extends Controller
             // Periodos que se pueden elegir (del mes actual a diciembre) y el disponible de cada línea en cada uno.
             'meses' => array_slice(SaldosMensuales::MESES, $mesActual - 1, null, true),
             'mesActual' => $mesActual,
-            'disponiblesMes' => (new SaldosMensuales)->disponiblesPorMes((int) date('Y'), $lineas->pluck('clave')->all(), $mesActual),
+            'disponiblesMes' => (new SaldosMensuales)->disponiblesPorMes(EjercicioFiscal::actual(), $lineas->pluck('clave')->all(), $mesActual),
             'tipos' => ModificacionPresupuestal::TIPOS,
             'requisicion' => $requisicion ? ['id' => $requisicion->id_tb_egreso_requisicion, 'folio' => $requisicion->folio_completo] : null,
             'destinoSugerido' => $destinoSugerido,
@@ -193,11 +193,11 @@ class ModificacionPresupuestalController extends Controller
             throw ValidationException::withMessages(['importe' => 'El importe excede el disponible de la línea de origen ($'.number_format($origen['disponible'], 2).').']);
         }
         if ($origen) {
-            $this->validarDisponibleMes($origen['clave'], (int) $validated['origen_mes'], $importe, (int) date('Y'), 'importe');
+            $this->validarDisponibleMes($origen['clave'], (int) $validated['origen_mes'], $importe, EjercicioFiscal::actual(), 'importe');
         }
 
         $modificacion = DB::transaction(function () use ($validated, $tipo, $origen, $destino, $importe) {
-            $año = (int) date('Y');
+            $año = EjercicioFiscal::actual();
             $folio = (ModificacionPresupuestal::where('año', $año)->lockForUpdate()->max('folio') ?? 0) + 1;
 
             return ModificacionPresupuestal::create([
